@@ -9,11 +9,14 @@ class BookApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'آموزش کتاب',
+      title: 'اورژانس پیش‌بیمارستانی',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
         useMaterial3: true,
-        colorSchemeSeed: Colors.indigo,
+        colorScheme: ColorScheme.fromSeed(
+          seedColor: const Color(0xFF1565C0),
+          brightness: Brightness.light,
+        ),
         fontFamily: 'Vazirmatn',
       ),
       builder: (context, child) =>
@@ -32,6 +35,7 @@ class SessionsPage extends StatefulWidget {
 class _SessionsPageState extends State<SessionsPage> {
   List<dynamic> sessions = [];
   bool loading = true;
+  String query = '';
 
   @override
   void initState() {
@@ -43,42 +47,159 @@ class _SessionsPageState extends State<SessionsPage> {
     final raw = await rootBundle.loadString('assets/book_data.json');
     final data = jsonDecode(raw);
     setState(() {
-      sessions = data['sessions'];
+      sessions = data['sessions'] ?? [];
       loading = false;
     });
   }
 
   @override
   Widget build(BuildContext context) {
-    if (loading) {
-      return const Scaffold(body: Center(child: CircularProgressIndicator()));
-    }
+    final filtered = sessions.where((s) {
+      if (query.isEmpty) return true;
+      return (s['title'] ?? '').toString().contains(query);
+    }).toList();
+
     return Scaffold(
-      appBar: AppBar(title: const Text('فهرست جلسات')),
-      body: ListView.builder(
-        padding: const EdgeInsets.all(8),
-        itemCount: sessions.length,
-        itemBuilder: (_, i) {
-          final s = sessions[i];
-          return Card(
-            margin: const EdgeInsets.symmetric(vertical: 6),
-            child: ListTile(
-              leading: CircleAvatar(
-                backgroundColor: Theme.of(context).colorScheme.primary,
-                child: Text('${i + 1}',
-                    style: const TextStyle(color: Colors.white)),
-              ),
-              title: Text(s['title'],
-                  style: const TextStyle(fontWeight: FontWeight.bold)),
-              subtitle: Text('${(s['questions'] as List).length} سؤال'),
-              trailing: const Icon(Icons.arrow_forward_ios, size: 16),
-              onTap: () => Navigator.push(
-                context,
-                MaterialPageRoute(builder: (_) => SessionPage(session: s)),
-              ),
-            ),
-          );
-        },
+      body: Container(
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(
+            colors: [Color(0xFF0D47A1), Color(0xFF1976D2), Color(0xFFE3F2FD)],
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            stops: [0.0, 0.25, 0.55],
+          ),
+        ),
+        child: SafeArea(
+          child: loading
+              ? const Center(child: CircularProgressIndicator(color: Colors.white))
+              : Column(
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'درمان‌های گام‌به‌گام\nاورژانس پیش‌بیمارستانی',
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontSize: 22,
+                              fontWeight: FontWeight.bold,
+                              height: 1.5,
+                            ),
+                          ),
+                          const SizedBox(height: 12),
+                          TextField(
+                            onChanged: (v) => setState(() => query = v.trim()),
+                            decoration: InputDecoration(
+                              hintText: 'جستجوی پروتکل یا مبحث...',
+                              prefixIcon: const Icon(Icons.search),
+                              filled: true,
+                              fillColor: Colors.white.withOpacity(0.92),
+                              border: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(16),
+                                borderSide: BorderSide.none,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Expanded(
+                      child: ListView.builder(
+                        padding: const EdgeInsets.all(12),
+                        itemCount: filtered.length,
+                        itemBuilder: (_, i) {
+                          final s = filtered[i];
+                          final qCount = (s['questions'] as List?)?.length ?? 0;
+                          return TweenAnimationBuilder<double>(
+                            tween: Tween(begin: 0, end: 1),
+                            duration: Duration(milliseconds: 300 + (i % 10) * 60),
+                            curve: Curves.easeOutCubic,
+                            builder: (context, value, child) {
+                              return Opacity(
+                                opacity: value,
+                                child: Transform.translate(
+                                  offset: Offset(0, 24 * (1 - value)),
+                                  child: child,
+                                ),
+                              );
+                            },
+                            child: Card(
+                              elevation: 4,
+                              shadowColor: Colors.blue.withOpacity(0.25),
+                              margin: const EdgeInsets.symmetric(vertical: 6),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(16),
+                              ),
+                              child: InkWell(
+                                borderRadius: BorderRadius.circular(16),
+                                onTap: () => Navigator.push(
+                                  context,
+                                  MaterialPageRoute(
+                                    builder: (_) => SessionPage(session: s),
+                                  ),
+                                ),
+                                child: Padding(
+                                  padding: const EdgeInsets.all(14),
+                                  child: Row(
+                                    children: [
+                                      Container(
+                                        width: 42,
+                                        height: 42,
+                                        decoration: const BoxDecoration(
+                                          shape: BoxShape.circle,
+                                          gradient: LinearGradient(
+                                            colors: [Color(0xFF1565C0), Color(0xFF42A5F5)],
+                                          ),
+                                        ),
+                                        alignment: Alignment.center,
+                                        child: Text(
+                                          '${i + 1}',
+                                          style: const TextStyle(
+                                            color: Colors.white,
+                                            fontWeight: FontWeight.bold,
+                                          ),
+                                        ),
+                                      ),
+                                      const SizedBox(width: 12),
+                                      Expanded(
+                                        child: Column(
+                                          crossAxisAlignment: CrossAxisAlignment.start,
+                                          children: [
+                                            Text(
+                                              s['title'] ?? '',
+                                              style: const TextStyle(
+                                                fontWeight: FontWeight.bold,
+                                                fontSize: 15,
+                                              ),
+                                            ),
+                                            const SizedBox(height: 4),
+                                            Text(
+                                              qCount > 0
+                                                  ? '$qCount سؤال چهارگزینه‌ای'
+                                                  : 'متن آموزشی',
+                                              style: TextStyle(
+                                                color: Colors.grey.shade600,
+                                                fontSize: 12,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                      const Icon(Icons.arrow_forward_ios, size: 16),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                  ],
+                ),
+        ),
       ),
     );
   }
@@ -104,9 +225,10 @@ class _SessionPageState extends State<SessionPage>
   }
 
   Future<void> _animateFlow() async {
-    final nodes = widget.session['flowchart']['nodes'] as List;
+    final nodes =
+        (widget.session['flowchart']?['nodes'] as List?) ?? [];
     for (int i = 0; i < nodes.length; i++) {
-      await Future.delayed(const Duration(milliseconds: 350));
+      await Future.delayed(const Duration(milliseconds: 320));
       if (mounted) setState(() => _visibleNodes = i + 1);
     }
   }
@@ -115,14 +237,17 @@ class _SessionPageState extends State<SessionPage>
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: Text(widget.session['title'],
-            style: const TextStyle(fontSize: 16)),
+        title: Text(
+          widget.session['title'] ?? '',
+          style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
+        ),
         bottom: TabBar(
           controller: _tab,
+          indicatorSize: TabBarIndicatorSize.tab,
           tabs: const [
-            Tab(text: 'متن'),
-            Tab(text: 'فلوچارت'),
-            Tab(text: 'سؤالات'),
+            Tab(icon: Icon(Icons.menu_book), text: 'متن'),
+            Tab(icon: Icon(Icons.account_tree_outlined), text: 'فلوچارت'),
+            Tab(icon: Icon(Icons.quiz_outlined), text: 'سؤالات'),
           ],
         ),
       ),
@@ -131,76 +256,126 @@ class _SessionPageState extends State<SessionPage>
         children: [
           _buildText(),
           _buildFlowchart(),
-          QuizView(questions: widget.session['questions']),
+          QuizView(questions: widget.session['questions'] ?? []),
         ],
       ),
     );
   }
 
   Widget _buildText() {
-    return SingleChildScrollView(
-      padding: const EdgeInsets.all(16),
-      child: Text(
-        widget.session['text'] ?? '—',
-        style: const TextStyle(fontSize: 15, height: 1.9),
+    return Container(
+      color: const Color(0xFFF5F9FF),
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(16),
+        child: Card(
+          elevation: 2,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+          child: Padding(
+            padding: const EdgeInsets.all(18),
+            child: Text(
+              widget.session['text'] ?? '—',
+              style: const TextStyle(fontSize: 15, height: 2.0),
+            ),
+          ),
+        ),
       ),
     );
   }
 
   Widget _buildFlowchart() {
-    final nodes = widget.session['flowchart']['nodes'] as List;
-    return SingleChildScrollView(
-      padding: const EdgeInsets.all(16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: List.generate(nodes.length, (i) {
-          final n = nodes[i];
-          final isRoot = i == 0;
-          final visible = i < _visibleNodes;
-          return AnimatedOpacity(
-            opacity: visible ? 1 : 0,
-            duration: const Duration(milliseconds: 450),
-            child: Padding(
-              padding: EdgeInsets.only(
-                  top: isRoot ? 8 : 12, right: isRoot ? 0 : 24),
-              child: Row(
-                children: [
-                  if (!isRoot)
-                    Container(
-                      margin: const EdgeInsets.only(left: 8),
-                      width: 2,
-                      height: 28,
-                      color: Colors.indigo.shade200,
-                    ),
-                  Expanded(
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 14, vertical: 10),
-                      decoration: BoxDecoration(
-                        color: isRoot
-                            ? Colors.indigo
-                            : Colors.indigo.shade50,
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(
-                            color: Colors.indigo.shade200, width: 1),
-                      ),
-                      child: Text(
-                        n['label'],
-                        style: TextStyle(
-                          color: isRoot
-                              ? Colors.white
-                              : Colors.indigo.shade900,
-                          fontWeight:
-                              isRoot ? FontWeight.bold : FontWeight.normal,
+    final nodes =
+        (widget.session['flowchart']?['nodes'] as List?) ?? [];
+    if (nodes.isEmpty) {
+      return const Center(child: Text('فلوچارتی ثبت نشده است'));
+    }
+    return Container(
+      color: const Color(0xFFF5F9FF),
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(18),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: List.generate(nodes.length, (i) {
+            final n = nodes[i];
+            final isRoot = i == 0;
+            final visible = i < _visibleNodes;
+            return AnimatedOpacity(
+              opacity: visible ? 1 : 0,
+              duration: const Duration(milliseconds: 450),
+              child: AnimatedSlide(
+                offset: visible ? Offset.zero : const Offset(0.15, 0),
+                duration: const Duration(milliseconds: 450),
+                curve: Curves.easeOutBack,
+                child: Padding(
+                  padding: EdgeInsets.only(
+                    top: isRoot ? 4 : 10,
+                    right: isRoot ? 0 : 28,
+                  ),
+                  child: Column(
+                    children: [
+                      if (!isRoot)
+                        Row(
+                          children: [
+                            Container(
+                              margin: const EdgeInsets.only(left: 8),
+                              width: 2,
+                              height: 22,
+                              color: Colors.blue.shade200,
+                            ),
+                          ],
+                        ),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 16, vertical: 12),
+                        decoration: BoxDecoration(
+                          gradient: isRoot
+                              ? const LinearGradient(
+                                  colors: [Color(0xFF0D47A1), Color(0xFF1E88E5)])
+                              : null,
+                          color: isRoot ? null : Colors.white,
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(
+                            color: isRoot
+                                ? Colors.transparent
+                                : Colors.blue.shade200,
+                          ),
+                          boxShadow: [
+                            BoxShadow(
+                              color: Colors.blue.withOpacity(0.08),
+                              blurRadius: 8,
+                              offset: const Offset(0, 4),
+                            )
+                          ],
+                        ),
+                        child: Row(
+                          children: [
+                            Icon(
+                              isRoot ? Icons.play_circle_fill : Icons.subdirectory_arrow_left,
+                              color: isRoot ? Colors.white : Colors.blue.shade700,
+                              size: 20,
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                n['label'] ?? '',
+                                style: TextStyle(
+                                  color: isRoot
+                                      ? Colors.white
+                                      : const Color(0xFF0D47A1),
+                                  fontWeight:
+                                      isRoot ? FontWeight.bold : FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
                       ),
-                    ),
+                    ],
                   ),
-                ],
+                ),
               ),
-            ),
-          );
-        }),
+            );
+          }),
+        ),
       ),
     );
   }
@@ -229,149 +404,215 @@ class _QuizViewState extends State<QuizView> {
   @override
   Widget build(BuildContext context) {
     if (widget.questions.isEmpty) {
-      return const Center(child: Text('سؤالی برای این جلسه ساخته نشده'));
+      return const Center(
+        child: Padding(
+          padding: EdgeInsets.all(24),
+          child: Text(
+            'برای این مبحث سؤالی ساخته نشده است.\n(در اجرای بعدی پردازش کتاب ساخته می‌شود)',
+            textAlign: TextAlign.center,
+          ),
+        ),
+      );
     }
     final q = widget.questions[_index];
-    final correct = q['correct'] as int;
-    final options = q['options'] as List;
+    final correct = q['correct'] as int? ?? 0;
+    final options = (q['options'] as List?) ?? [];
+    final answered = _selected != null && _selected! >= 0;
+    final isCorrect = _results[_index] ?? false;
 
-    return SingleChildScrollView(
-      padding: const EdgeInsets.all(16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Wrap(
-            spacing: 6,
-            runSpacing: 6,
-            children: List.generate(widget.questions.length, (i) {
-              Color c;
-              if (_results.containsKey(i)) {
-                c = _results[i]! ? Colors.green : Colors.red;
-              } else if (i == _index) {
-                c = Colors.indigo;
-              } else {
-                c = Colors.grey.shade400;
-              }
-              return GestureDetector(
-                onTap: () => setState(() {
-                  _index = i;
-                  _selected = _results.containsKey(i) ? -1 : null;
-                }),
-                child: CircleAvatar(
-                  radius: 16,
-                  backgroundColor: c,
-                  child: Text('${i + 1}',
+    return Container(
+      color: const Color(0xFFF5F9FF),
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            LinearProgressIndicator(
+              value: (_results.length) / widget.questions.length,
+              minHeight: 6,
+              borderRadius: BorderRadius.circular(10),
+              backgroundColor: Colors.blue.shade100,
+            ),
+            const SizedBox(height: 14),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: List.generate(widget.questions.length, (i) {
+                Color c;
+                if (_results.containsKey(i)) {
+                  c = _results[i]! ? Colors.green : Colors.red;
+                } else if (i == _index) {
+                  c = Colors.blue.shade700;
+                } else {
+                  c = Colors.grey.shade400;
+                }
+                return GestureDetector(
+                  onTap: () => setState(() {
+                    _index = i;
+                    _selected = _results.containsKey(i) ? -1 : null;
+                  }),
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 250),
+                    width: 34,
+                    height: 34,
+                    decoration: BoxDecoration(
+                      color: c,
+                      shape: BoxShape.circle,
+                      boxShadow: i == _index
+                          ? [
+                              BoxShadow(
+                                color: c.withOpacity(0.45),
+                                blurRadius: 8,
+                                spreadRadius: 2,
+                              )
+                            ]
+                          : [],
+                    ),
+                    alignment: Alignment.center,
+                    child: Text(
+                      '${i + 1}',
                       style: const TextStyle(
-                          color: Colors.white, fontSize: 13)),
+                          color: Colors.white, fontWeight: FontWeight.bold),
+                    ),
+                  ),
+                );
+              }),
+            ),
+            const SizedBox(height: 18),
+            Card(
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(18)),
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Text(
+                  q['question'] ?? '',
+                  style: const TextStyle(
+                    fontSize: 17,
+                    fontWeight: FontWeight.bold,
+                    height: 1.7,
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(height: 10),
+            ...List.generate(options.length, (i) {
+              Color bg = Colors.white;
+              Color border = Colors.blue.shade100;
+              if (answered) {
+                if (i == correct) {
+                  bg = Colors.green.shade50;
+                  border = Colors.green;
+                } else if (i == _selected) {
+                  bg = Colors.red.shade50;
+                  border = Colors.red;
+                }
+              }
+              return Padding(
+                padding: const EdgeInsets.symmetric(vertical: 6),
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 250),
+                  decoration: BoxDecoration(
+                    color: bg,
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: border, width: 1.5),
+                  ),
+                  child: ListTile(
+                    leading: CircleAvatar(
+                      backgroundColor: answered
+                          ? (i == correct
+                              ? Colors.green
+                              : (i == _selected ? Colors.red : Colors.grey))
+                          : Colors.blue.shade100,
+                      child: Text(
+                        ['الف', 'ب', 'ج', 'د'][i % 4],
+                        style: const TextStyle(fontSize: 13, color: Colors.white),
+                      ),
+                    ),
+                    title: Text(options[i].toString()),
+                    onTap: answered
+                        ? null
+                        : () => setState(() {
+                              _selected = i;
+                              _results[_index] = (i == correct);
+                            }),
+                  ),
                 ),
               );
             }),
-          ),
-          const SizedBox(height: 20),
-          Text(q['question'],
-              style: const TextStyle(
-                  fontSize: 17, fontWeight: FontWeight.bold, height: 1.7)),
-          const SizedBox(height: 16),
-          ...List.generate(options.length, (i) {
-            Color? bg;
-            if (_selected != null && _selected! >= 0) {
-              if (i == correct) bg = Colors.green.shade100;
-              else if (i == _selected) bg = Colors.red.shade100;
-            }
-            return Padding(
-              padding: const EdgeInsets.symmetric(vertical: 6),
-              child: ElevatedButton(
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: bg ?? Colors.grey.shade100,
-                  foregroundColor: Colors.black87,
-                  padding: const EdgeInsets.symmetric(vertical: 14),
-                ),
-                onPressed: (_selected != null && _selected! >= 0)
-                    ? null
-                    : () => setState(() {
-                          _selected = i;
-                          _results[_index] = (i == correct);
-                        }),
-                child: Text(options[i],
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(fontSize: 15)),
-              ),
-            );
-          }),
-          if (_selected != null && _selected! >= 0) ...[
-            const SizedBox(height: 16),
-            Container(
-              padding: const EdgeInsets.all(14),
-              decoration: BoxDecoration(
-                color: _results[_index]!
-                    ? Colors.green.shade50
-                    : Colors.red.shade50,
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(
-                    color: _results[_index]!
-                        ? Colors.green
-                        : Colors.red),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
+            if (answered) ...[
+              const SizedBox(height: 14),
+              TweenAnimationBuilder<double>(
+                tween: Tween(begin: 0.9, end: 1),
+                duration: const Duration(milliseconds: 300),
+                builder: (context, scale, child) =>
+                    Transform.scale(scale: scale, child: child),
+                child: Container(
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: isCorrect
+                        ? Colors.green.shade50
+                        : Colors.red.shade50,
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(
+                        color: isCorrect ? Colors.green : Colors.red, width: 1.5),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Icon(
-                        _results[_index]!
-                            ? Icons.check_circle
-                            : Icons.cancel,
-                        color: _results[_index]!
-                            ? Colors.green
-                            : Colors.red,
+                      Row(
+                        children: [
+                          Icon(
+                            isCorrect ? Icons.check_circle : Icons.cancel,
+                            color: isCorrect ? Colors.green : Colors.red,
+                          ),
+                          const SizedBox(width: 8),
+                          Text(
+                            isCorrect ? 'پاسخ صحیح است' : 'پاسخ نادرست است',
+                            style: TextStyle(
+                              fontWeight: FontWeight.bold,
+                              color: isCorrect
+                                  ? Colors.green.shade800
+                                  : Colors.red.shade800,
+                            ),
+                          ),
+                        ],
                       ),
-                      const SizedBox(width: 8),
+                      const SizedBox(height: 8),
                       Text(
-                        _results[_index]!
-                            ? 'پاسخ صحیح است'
-                            : 'پاسخ نادرست است',
-                        style: TextStyle(
-                            fontWeight: FontWeight.bold,
-                            color: _results[_index]!
-                                ? Colors.green.shade800
-                                : Colors.red.shade800),
+                        q['explanation'] ?? '',
+                        style: const TextStyle(height: 1.7),
                       ),
                     ],
                   ),
-                  const SizedBox(height: 8),
-                  Text(q['explanation'] ?? '',
-                      style: const TextStyle(height: 1.7)),
-                ],
+                ),
               ),
-            ),
-            const SizedBox(height: 16),
-            Row(
-              children: [
-                if (_index < widget.questions.length - 1)
-                  Expanded(
-                    child: ElevatedButton.icon(
-                      onPressed: () => setState(() {
-                        _index++;
-                        _selected = _results.containsKey(_index)
-                            ? -1
-                            : null;
-                      }),
-                      icon: const Icon(Icons.arrow_back),
-                      label: const Text('سؤال بعدی'),
-                    ),
-                  )
-                else
-                  Expanded(
-                    child: ElevatedButton.icon(
-                      onPressed: _restart,
-                      icon: const Icon(Icons.refresh),
-                      label: const Text('شروع دوباره'),
-                    ),
-                  ),
-              ],
-            ),
+              const SizedBox(height: 14),
+              ElevatedButton.icon(
+                style: ElevatedButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(vertical: 14),
+                  shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14)),
+                ),
+                onPressed: () {
+                  if (_index < widget.questions.length - 1) {
+                    setState(() {
+                      _index++;
+                      _selected = _results.containsKey(_index) ? -1 : null;
+                    });
+                  } else {
+                    _restart();
+                  }
+                },
+                icon: Icon(_index < widget.questions.length - 1
+                    ? Icons.arrow_back
+                    : Icons.refresh),
+                label: Text(_index < widget.questions.length - 1
+                    ? 'سؤال بعدی'
+                    : 'شروع دوباره'),
+              ),
+            ],
           ],
-        ],
+        ),
       ),
     );
   }
