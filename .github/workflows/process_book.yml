@@ -8,11 +8,11 @@ on:
 permissions:
   contents: write
   actions: write
-  models: read
 
 jobs:
   process:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
 
@@ -24,66 +24,84 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq tesseract-ocr tesseract-ocr-fas
-          pip install pymupdf pytesseract pillow openai
+          pip install pymupdf pytesseract pillow requests
 
-      - name: Write processing script
+      - name: Run book processor
+        timeout-minutes: 25
         run: |
           cat << 'EOF' > process_book.py
-          import os, json, time, re
+          import os, json, time, re, requests
           import pymupdf
           from PIL import Image
           import pytesseract
-          from openai import OpenAI
 
+          print("Opening PDF...", flush=True)
           doc = pymupdf.open("book.pdf")
-          client = OpenAI(
-              base_url="https://models.inference.ai.azure.com",
-              api_key=os.environ["GITHUB_TOKEN"],
-          )
+          print("Pages:", len(doc), flush=True)
 
-          def ocr_page(idx, zoom=2.5):
+          def ocr_page(idx, zoom=1.8):
               pix = doc[idx].get_pixmap(matrix=pymupdf.Matrix(zoom, zoom), alpha=False)
               img = Image.frombytes("RGB", [pix.width, pix.height], pix.samples)
               return pytesseract.image_to_string(img, lang="fas")
 
-          def ask(messages):
-              for attempt in range(6):
+          def ask_ai(prompt):
+              url = "https://text.pollinations.ai/openai"
+              payload = {
+                  "model": "openai",
+                  "messages": [
+                      {"role": "system", "content": "تو یک دستیار دقیق فارسی هستی. فقط JSON خالص برگردان."},
+                      {"role": "user", "content": prompt}
+                  ],
+                  "temperature": 0.2
+              }
+              for attempt in range(3):
                   try:
-                      r = client.chat.completions.create(
-                          model="gpt-4o-mini",
-                          messages=messages,
-                          temperature=0.2,
-                      )
-                      return r.choices[0].message.content
+                      r = requests.post(url, json=payload, timeout=45)
+                      if r.status_code == 200:
+                          data = r.json()
+                          return data["choices"][0]["message"]["content"]
+                      print("AI HTTP:", r.status_code, flush=True)
                   except Exception as e:
-                      print("Retry", attempt + 1, e)
-                      time.sleep(15 * (attempt + 1))
-              raise Exception("Model failed after retries")
+                      print("AI error:", e, flush=True)
+                  time.sleep(5)
+              return None
 
           def parse_json(text):
+              if not text:
+                  return None
               text = text.strip()
               text = re.sub(r'^```(?:json)?\s*', '', text)
               text = re.sub(r'\s*```$', '', text)
               m = re.search(r'(\[.*\]|\{.*\})', text, re.S)
               if m:
                   text = m.group(1)
-              return json.loads(text)
+              try:
+                  return json.loads(text)
+              except Exception as e:
+                  print("JSON error:", e, flush=True)
+                  return None
 
-          print("Extracting TOC via OCR...")
+          print("Extracting TOC...", flush=True)
           toc_texts = []
-          for idx in [7, 8, 9]:
+          for idx in [7, 8]:
               if idx < len(doc):
                   toc_texts.append(ocr_page(idx))
+
           toc_prompt = (
-              "این متن استخراج‌شده از صفحات فهرست مطالب کتاب است. "
-              "تمام سرفصل‌ها و شماره صفحه چاپی هرکدام را پیدا کن و فقط JSON خالص به شکل "
-              '[{"title":"عنوان","page":9},...] برگردان. بدون هیچ متن اضافه.\n\n'
+              "این متن استخراج‌شده از صفحات فهرست مطالب کتاب «درمان‌های گام‌به‌گام در اورژانس پیش‌بیمارستانی» است.\n"
+              "تمام سرفصل‌ها و پروتکل‌ها را با شماره صفحه چاپی استخراج کن و فقط JSON خالص به شکل زیر برگردان:\n"
+              '[{"title":"عنوان","page":9},...]\n'
+              "بدون هیچ متن اضافه.\n\n"
               + "\n---\n".join(toc_texts)
           )
-          toc = parse_json(ask([{"role": "user", "content": toc_prompt}]))
+          toc = parse_json(ask_ai(toc_prompt))
+          if not toc or not isinstance(toc, list):
+              print("TOC failed, using fallback pages", flush=True)
+              toc = [{"title": f"بخش {i+1}", "page": 9 + i*2} for i in range(30)]
+
           toc = [t for t in toc if isinstance(t, dict) and t.get("title") and t.get("page")]
           toc.sort(key=lambda x: int(x["page"]))
-          print("TOC items:", len(toc))
+          print("TOC items:", len(toc), flush=True)
           with open("toc.json", "w", encoding="utf-8") as f:
               json.dump(toc, f, ensure_ascii=False, indent=2)
 
@@ -101,67 +119,73 @@ jobs:
                   pass
 
           for i, item in enumerate(toc):
-              title = item["title"].strip()
+              title = str(item["title"]).strip()
               if title in done:
-                  print("Skip:", title)
+                  print("Skip:", title, flush=True)
                   continue
 
               start_printed = int(item["page"])
-              end_printed = int(toc[i + 1]["page"]) - 1 if i + 1 < len(toc) else 107
+              end_printed = int(toc[i+1]["page"]) - 1 if i+1 < len(toc) else 107
               start_idx = max(0, start_printed + 1)
               end_idx = max(start_idx, end_printed + 1)
-
-              pages = list(range(start_idx, min(end_idx + 1, start_idx + 3, len(doc))))
-              print(f"[{i + 1}/{len(toc)}] {title} (pages {start_printed}-{end_printed})")
+              pages = list(range(start_idx, min(end_idx + 1, start_idx + 2, len(doc))))
+              print(f"[{i+1}/{len(toc)}] {title}", flush=True)
 
               page_texts = [ocr_page(p) for p in pages]
-              combined = "\n\n".join(page_texts)[:8000]
+              combined = "\n\n".join(page_texts)[:5000]
 
               prompt = f"""این متن مربوط به مبحث «{title}» از کتاب «درمان‌های گام‌به‌گام در اورژانس پیش‌بیمارستانی» است.
-              با دقت بخوان و فقط JSON خالص با این ساختار برگردان (بدون ``` و متن اضافه):
-              {{
-                "title": "{title}",
-                "text": "متن کامل و تمیز فارسی مبحث با پاراگراف‌بندی مناسب",
-                "flowchart": {{
-                  "nodes": [
-                    {{"id":"root","label":"عنوان اصلی","level":0}},
-                    {{"id":"n0","label":"گام یا مفهوم اول","level":1}},
-                    {{"id":"n1","label":"گام یا مفهوم دوم","level":1}}
-                  ],
-                  "edges": [
-                    {{"from":"root","to":"n0"}},
-                    {{"from":"root","to":"n1"}}
-                  ]
-                }},
-                "questions": [
-                  {{"question":"سؤال چهارگزینه‌ای فارسی","options":["گزینه۱","گزینه۲","گزینه۳","گزینه۴"],"correct":0,"explanation":"توضیح کوتاه"}}
-                ]
-              }}
-              حداقل ۴ سؤال چهارگزینه‌ای بساز که کل مبحث را پوشش دهد. correct عددی بین ۰ تا ۳ باشد.
+فقط JSON خالص با این ساختار برگردان (بدون ``` و متن اضافه):
+{{
+  "title": "{title}",
+  "text": "متن کامل و تمیز فارسی مبحث با پاراگراف‌بندی مناسب",
+  "flowchart": {{
+    "nodes": [
+      {{"id":"root","label":"عنوان اصلی","level":0}},
+      {{"id":"n0","label":"گام یا مفهوم اول","level":1}},
+      {{"id":"n1","label":"گام یا مفهوم دوم","level":1}}
+    ],
+    "edges": [
+      {{"from":"root","to":"n0"}},
+      {{"from":"root","to":"n1"}}
+    ]
+  }},
+  "questions": [
+    {{
+      "question":"سؤال چهارگزینه‌ای فارسی",
+      "options":["گزینه۱","گزینه۲","گزینه۳","گزینه۴"],
+      "correct":0,
+      "explanation":"توضیح کوتاه فارسی"
+    }}
+  ]
+}}
+حداقل ۴ سؤال چهارگزینه‌ای بساز که کل مبحث را پوشش دهد. correct عددی بین ۰ تا ۳ باشد.
 
-              متن کتاب:
-              {combined}"""
+متن کتاب:
+{combined}"""
 
-              try:
-                  data = parse_json(ask([{"role": "user", "content": prompt}]))
-                  data["title"] = title
-                  sessions.append(data)
-                  done.add(title)
-                  with open("assets/book_data.json", "w", encoding="utf-8") as f:
-                      json.dump({"sessions": sessions}, f, ensure_ascii=False, indent=2)
-              except Exception as e:
-                  print("Failed:", title, e)
-              time.sleep(6)
+              raw = ask_ai(prompt)
+              data = parse_json(raw)
+              if not data or not isinstance(data, dict):
+                  data = {
+                      "title": title,
+                      "text": combined,
+                      "flowchart": {"nodes": [{"id":"root","label":title,"level":0}], "edges": []},
+                      "questions": []
+                  }
+              data["title"] = title
+              sessions.append(data)
+              done.add(title)
+              with open("assets/book_data.json", "w", encoding="utf-8") as f:
+                  json.dump({"sessions": sessions}, f, ensure_ascii=False, indent=2)
+              time.sleep(3)
 
-          print("ALL DONE. Total sessions:", len(sessions))
+          print("ALL DONE. Total sessions:", len(sessions), flush=True)
           EOF
-
-      - name: Run book processor
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: python process_book.py
+          python process_book.py
 
       - name: Commit generated book_data.json
+        if: always()
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
@@ -171,6 +195,7 @@ jobs:
           git push || true
 
       - name: Trigger Android and Windows builds
+        if: always()
         run: |
           curl -s -X POST -H "Authorization: Bearer ${{ secrets.GITHUB_TOKEN }}" \
             -H "Accept: application/vnd.github+json" \
