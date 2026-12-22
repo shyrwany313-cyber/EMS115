@@ -8,6 +8,7 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
 
@@ -25,11 +26,50 @@ jobs:
       - name: Generate Android files
         run: flutter create --platforms=android --org com.example --project-name book_app .
 
+      - name: Configure Gradle mirrors
+        run: |
+          mkdir -p ~/.gradle
+          cat << 'EOF' > ~/.gradle/init.gradle
+          allprojects {
+              buildscript {
+                  repositories {
+                      maven { url 'https://maven.aliyun.com/repository/google' }
+                      maven { url 'https://maven.aliyun.com/repository/public' }
+                      maven { url 'https://maven.aliyun.com/repository/gradle-plugin' }
+                      google()
+                      mavenCentral()
+                  }
+              }
+              repositories {
+                  maven { url 'https://maven.aliyun.com/repository/google' }
+                  maven { url 'https://maven.aliyun.com/repository/public' }
+                  maven { url 'https://maven.aliyun.com/repository/gradle-plugin' }
+                  google()
+                  mavenCentral()
+              }
+          }
+          EOF
+          if [ -f android/gradle/wrapper/gradle-wrapper.properties ]; then
+            sed -i 's|https\\://services.gradle.org/distributions/|https\\://mirrors.cloud.tencent.com/gradle/|g' android/gradle/wrapper/gradle-wrapper.properties
+          fi
+
       - name: Get dependencies
         run: flutter pub get
 
-      - name: Build Release APK
-        run: flutter build apk --release
+      - name: Build Release APK with retry
+        run: |
+          success=0
+          for i in 1 2 3; do
+            if flutter build apk --release; then
+              success=1
+              break
+            fi
+            echo "تلاش $i ناموفق بود، ۳۰ ثانیه صبر..."
+            sleep 30
+          done
+          if [ "$success" -ne 1 ]; then
+            exit 1
+          fi
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
