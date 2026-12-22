@@ -1,0 +1,182 @@
+name: Process Book PDF
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: write
+  models: read
+
+jobs:
+  process:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install OCR and dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq tesseract-ocr tesseract-ocr-fas
+          pip install pymupdf pytesseract pillow openai
+
+      - name: Write processing script
+        run: |
+          cat << 'EOF' > process_book.py
+          import os, json, time, re
+          import pymupdf
+          from PIL import Image
+          import pytesseract
+          from openai import OpenAI
+
+          doc = pymupdf.open("book.pdf")
+          client = OpenAI(
+              base_url="https://models.inference.ai.azure.com",
+              api_key=os.environ["GITHUB_TOKEN"],
+          )
+
+          def ocr_page(idx, zoom=2.5):
+              pix = doc[idx].get_pixmap(matrix=pymupdf.Matrix(zoom, zoom), alpha=False)
+              img = Image.frombytes("RGB", [pix.width, pix.height], pix.samples)
+              return pytesseract.image_to_string(img, lang="fas")
+
+          def ask(messages):
+              for attempt in range(6):
+                  try:
+                      r = client.chat.completions.create(
+                          model="gpt-4o-mini",
+                          messages=messages,
+                          temperature=0.2,
+                      )
+                      return r.choices[0].message.content
+                  except Exception as e:
+                      print("Retry", attempt + 1, e)
+                      time.sleep(15 * (attempt + 1))
+              raise Exception("Model failed after retries")
+
+          def parse_json(text):
+              text = text.strip()
+              text = re.sub(r'^```(?:json)?\s*', '', text)
+              text = re.sub(r'\s*```$', '', text)
+              m = re.search(r'(\[.*\]|\{.*\})', text, re.S)
+              if m:
+                  text = m.group(1)
+              return json.loads(text)
+
+          print("Extracting TOC via OCR...")
+          toc_texts = []
+          for idx in [7, 8, 9]:
+              if idx < len(doc):
+                  toc_texts.append(ocr_page(idx))
+          toc_prompt = (
+              "این متن استخراج‌شده از صفحات فهرست مطالب کتاب است. "
+              "تمام سرفصل‌ها و شماره صفحه چاپی هرکدام را پیدا کن و فقط JSON خالص به شکل "
+              '[{"title":"عنوان","page":9},...] برگردان. بدون هیچ متن اضافه.\n\n'
+              + "\n---\n".join(toc_texts)
+          )
+          toc = parse_json(ask([{"role": "user", "content": toc_prompt}]))
+          toc = [t for t in toc if isinstance(t, dict) and t.get("title") and t.get("page")]
+          toc.sort(key=lambda x: int(x["page"]))
+          print("TOC items:", len(toc))
+          with open("toc.json", "w", encoding="utf-8") as f:
+              json.dump(toc, f, ensure_ascii=False, indent=2)
+
+          os.makedirs("assets", exist_ok=True)
+          sessions = []
+          done = set()
+          if os.path.exists("assets/book_data.json"):
+              try:
+                  old = json.load(open("assets/book_data.json", encoding="utf-8"))
+                  for s in old.get("sessions", []):
+                      if s.get("title") != "جلسه نمونه ۱: معرفی":
+                          sessions.append(s)
+                          done.add(s.get("title"))
+              except Exception:
+                  pass
+
+          for i, item in enumerate(toc):
+              title = item["title"].strip()
+              if title in done:
+                  print("Skip:", title)
+                  continue
+
+              start_printed = int(item["page"])
+              end_printed = int(toc[i + 1]["page"]) - 1 if i + 1 < len(toc) else 107
+              start_idx = max(0, start_printed + 1)
+              end_idx = max(start_idx, end_printed + 1)
+
+              pages = list(range(start_idx, min(end_idx + 1, start_idx + 3, len(doc))))
+              print(f"[{i + 1}/{len(toc)}] {title} (pages {start_printed}-{end_printed})")
+
+              page_texts = [ocr_page(p) for p in pages]
+              combined = "\n\n".join(page_texts)[:8000]
+
+              prompt = f"""این متن مربوط به مبحث «{title}» از کتاب «درمان‌های گام‌به‌گام در اورژانس پیش‌بیمارستانی» است.
+              با دقت بخوان و فقط JSON خالص با این ساختار برگردان (بدون ``` و متن اضافه):
+              {{
+                "title": "{title}",
+                "text": "متن کامل و تمیز فارسی مبحث با پاراگراف‌بندی مناسب",
+                "flowchart": {{
+                  "nodes": [
+                    {{"id":"root","label":"عنوان اصلی","level":0}},
+                    {{"id":"n0","label":"گام یا مفهوم اول","level":1}},
+                    {{"id":"n1","label":"گام یا مفهوم دوم","level":1}}
+                  ],
+                  "edges": [
+                    {{"from":"root","to":"n0"}},
+                    {{"from":"root","to":"n1"}}
+                  ]
+                }},
+                "questions": [
+                  {{"question":"سؤال چهارگزینه‌ای فارسی","options":["گزینه۱","گزینه۲","گزینه۳","گزینه۴"],"correct":0,"explanation":"توضیح کوتاه"}}
+                ]
+              }}
+              حداقل ۴ سؤال چهارگزینه‌ای بساز که کل مبحث را پوشش دهد. correct عددی بین ۰ تا ۳ باشد.
+
+              متن کتاب:
+              {combined}"""
+
+              try:
+                  data = parse_json(ask([{"role": "user", "content": prompt}]))
+                  data["title"] = title
+                  sessions.append(data)
+                  done.add(title)
+                  with open("assets/book_data.json", "w", encoding="utf-8") as f:
+                      json.dump({"sessions": sessions}, f, ensure_ascii=False, indent=2)
+              except Exception as e:
+                  print("Failed:", title, e)
+              time.sleep(6)
+
+          print("ALL DONE. Total sessions:", len(sessions))
+          EOF
+
+      - name: Run book processor
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python process_book.py
+
+      - name: Commit generated book_data.json
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add assets/book_data.json toc.json || true
+          git commit -m "Generate real book_data.json from book.pdf" || true
+          git pull --rebase || true
+          git push || true
+
+      - name: Trigger Android and Windows builds
+        run: |
+          curl -s -X POST -H "Authorization: Bearer ${{ secrets.GITHUB_TOKEN }}" \
+            -H "Accept: application/vnd.github+json" \
+            https://api.github.com/repos/${{ github.repository }}/actions/workflows/build.yml/dispatches \
+            -d '{"ref":"main"}'
+          curl -s -X POST -H "Authorization: Bearer ${{ secrets.GITHUB_TOKEN }}" \
+            -H "Accept: application/vnd.github+json" \
+            https://api.github.com/repos/${{ github.repository }}/actions/workflows/build_windows.yml/dispatches \
+            -d '{"ref":"main"}'
