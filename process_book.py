@@ -13,45 +13,35 @@ def ocr_page(idx, zoom=1.8):
     return pytesseract.image_to_string(img, lang="fas")
 
 def ask_ai(prompt):
-    # روش اول: GitHub Models جدید (با توکن خود گیت‌هاب)
-    try:
-        from openai import OpenAI
-        client = OpenAI(
-            base_url="https://models.github.ai/inference",
-            api_key=os.environ.get("GITHUB_TOKEN"),
-            timeout=25.0,
-            max_retries=1,
-        )
-        r = client.chat.completions.create(
-            model="gpt-4o-mini",
-            messages=[
-                {"role": "system", "content": "تو یک دستیار دقیق فارسی هستی. فقط JSON خالص برگردان."},
-                {"role": "user", "content": prompt}
-            ],
-            temperature=0.2,
-        )
-        return r.choices[0].message.content
-    except Exception as e:
-        print("GitHub Models error:", e, flush=True)
-
-    # روش دوم: Pollinations (بدون کلید)
-    try:
-        url = "https://text.pollinations.ai/openai"
-        payload = {
-            "model": "openai",
-            "messages": [
-                {"role": "system", "content": "تو یک دستیار دقیق فارسی هستی. فقط JSON خالص برگردان."},
-                {"role": "user", "content": prompt}
-            ],
-            "temperature": 0.2
-        }
-        r = requests.post(url, json=payload, timeout=40)
-        if r.status_code == 200:
-            return r.json()["choices"][0]["message"]["content"]
-        print("Pollinations HTTP:", r.status_code, flush=True)
-    except Exception as e:
-        print("Pollinations error:", e, flush=True)
-
+    url = "https://models.github.ai/inference/chat/completions"
+    headers = {
+        "Authorization": f"Bearer {os.environ.get('GITHUB_TOKEN')}",
+        "Content-Type": "application/json",
+    }
+    payload = {
+        "model": "openai/gpt-4o-mini",
+        "messages": [
+            {"role": "system", "content": "تو یک دستیار دقیق فارسی هستی. فقط JSON خالص برگردان."},
+            {"role": "user", "content": prompt}
+        ],
+        "temperature": 0.2
+    }
+    for attempt in range(4):
+        try:
+            r = requests.post(url, headers=headers, json=payload, timeout=45)
+            print("AI HTTP:", r.status_code, flush=True)
+            if r.status_code == 200:
+                data = r.json()
+                return data["choices"][0]["message"]["content"]
+            elif r.status_code == 429:
+                print("Rate limit, waiting 10s...", flush=True)
+                time.sleep(10)
+            else:
+                print("AI body:", r.text[:300], flush=True)
+                time.sleep(5)
+        except Exception as e:
+            print("AI error:", e, flush=True)
+            time.sleep(5)
     return None
 
 def parse_json(text):
@@ -84,8 +74,8 @@ toc_prompt = (
 )
 toc = parse_json(ask_ai(toc_prompt))
 if not toc or not isinstance(toc, list):
-    print("TOC failed, using fallback", flush=True)
-    toc = [{"title": f"بخش {i+1}", "page": 9 + i*2} for i in range(25)]
+    print("TOC failed!", flush=True)
+    raise SystemExit(1)
 
 toc = [t for t in toc if isinstance(t, dict) and t.get("title") and t.get("page")]
 toc.sort(key=lambda x: int(x["page"]))
@@ -101,7 +91,7 @@ if os.path.exists("assets/book_data.json"):
     try:
         old = json.load(open("assets/book_data.json", encoding="utf-8"))
         for s in old.get("sessions", []):
-            if s.get("title") != "جلسه نمونه ۱: معرفی":
+            if s.get("title") != "جلسه نمونه ۱: معرفی" and not str(s.get("title","")).startswith("بخش"):
                 sessions.append(s)
                 done.add(s.get("title"))
     except Exception:
