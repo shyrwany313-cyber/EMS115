@@ -2,6 +2,31 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+const Color kBg = Color(0xFF0A0A0C);
+const Color kSurface = Color(0xFF15161A);
+const Color kCard = Color(0xFF1B1C22);
+const Color kRed = Color(0xFFE53935);
+const Color kRedDark = Color(0xFF8E0000);
+const Color kText = Color(0xFFF5F5F7);
+const Color kMuted = Color(0xFF9E9EA7);
+
+class ProgressStore {
+  static final ValueNotifier<Set<String>> completed = ValueNotifier(<String>{});
+  static void markCompleted(String title) {
+    final s = Set<String>.from(completed.value)..add(title);
+    completed.value = s;
+  }
+}
+
+class FavoritesStore {
+  static final ValueNotifier<Set<String>> favorites = ValueNotifier(<String>{});
+  static void toggle(String title) {
+    final s = Set<String>.from(favorites.value);
+    if (!s.add(title)) s.remove(title);
+    favorites.value = s;
+  }
+}
+
 void main() => runApp(const BookApp());
 
 class BookApp extends StatelessWidget {
@@ -9,33 +34,139 @@ class BookApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'اورژانس پیش‌بیمارستانی',
+      title: 'اورژانس پیش‌بیمارستانی ۱۱۵',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
         useMaterial3: true,
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: const Color(0xFF1565C0),
-          brightness: Brightness.light,
+        brightness: Brightness.dark,
+        scaffoldBackgroundColor: kBg,
+        colorScheme: const ColorScheme.dark(
+          primary: kRed,
+          secondary: kRed,
+          surface: kSurface,
         ),
         fontFamily: 'Vazirmatn',
+        appBarTheme: const AppBarTheme(
+          backgroundColor: kBg,
+          foregroundColor: kText,
+          elevation: 0,
+          centerTitle: true,
+        ),
+        cardTheme: CardThemeData(
+          color: kCard,
+          elevation: 0,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+        ),
       ),
       builder: (context, child) =>
           Directionality(textDirection: TextDirection.rtl, child: child!),
-      home: const SessionsPage(),
+      home: const SplashPage(),
     );
   }
 }
 
-class SessionsPage extends StatefulWidget {
-  const SessionsPage({super.key});
+// ================== صفحه خوش‌آمد ==================
+class SplashPage extends StatelessWidget {
+  const SplashPage({super.key});
+
   @override
-  State<SessionsPage> createState() => _SessionsPageState();
+  Widget build(BuildContext context) {
+    return Scaffold(
+      body: Container(
+        decoration: const BoxDecoration(
+          gradient: RadialGradient(
+            center: Alignment(0, -0.3),
+            radius: 1.2,
+            colors: [Color(0xFF2A0A0A), kBg, Colors.black],
+          ),
+        ),
+        child: SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              children: [
+                const Spacer(),
+                Container(
+                  width: 150,
+                  height: 150,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: kCard,
+                    border: Border.all(color: kRed, width: 3),
+                    boxShadow: [
+                      BoxShadow(color: kRed.withOpacity(0.55), blurRadius: 40, spreadRadius: 4),
+                    ],
+                  ),
+                  child: const Icon(Icons.emergency, color: kRed, size: 84),
+                ),
+                const SizedBox(height: 28),
+                const Text(
+                  'اورژانس پیش‌بیمارستانی',
+                  style: TextStyle(fontSize: 26, fontWeight: FontWeight.bold, color: kText),
+                ),
+                const SizedBox(height: 6),
+                const Text(
+                  '۱۱۵  |  HOSSEIN CITY',
+                  style: TextStyle(fontSize: 14, letterSpacing: 2, color: kRed, fontWeight: FontWeight.bold),
+                ),
+                const SizedBox(height: 14),
+                const Text(
+                  'همراه هوشمند دانشجوی فوریت‌های پزشکی',
+                  style: TextStyle(fontSize: 14, color: kMuted),
+                ),
+                const Spacer(),
+                const Text(
+                  'مسیر موفقیت،\nبا حسین سیتی روشن‌تر...',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(fontSize: 13, color: kMuted, height: 1.8),
+                ),
+                const SizedBox(height: 18),
+                SizedBox(
+                  width: double.infinity,
+                  height: 54,
+                  child: ElevatedButton(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: kRed,
+                      foregroundColor: Colors.white,
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                      elevation: 8,
+                      shadowColor: kRed.withOpacity(0.6),
+                    ),
+                    onPressed: () => Navigator.pushReplacement(
+                      context,
+                      MaterialPageRoute(builder: (_) => const MainShell()),
+                    ),
+                    child: const Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Text('شروع کنید', style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
+                        SizedBox(width: 8),
+                        Icon(Icons.arrow_back),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 10),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
-class _SessionsPageState extends State<SessionsPage> {
+// ================== پوسته اصلی با منوی پایین ==================
+class MainShell extends StatefulWidget {
+  const MainShell({super.key});
+  @override
+  State<MainShell> createState() => _MainShellState();
+}
+
+class _MainShellState extends State<MainShell> {
+  int _tab = 0;
   List<dynamic> sessions = [];
   bool loading = true;
-  String query = '';
 
   @override
   void initState() {
@@ -52,170 +183,824 @@ class _SessionsPageState extends State<SessionsPage> {
     });
   }
 
+  void _openSession(Map<String, dynamic> s, int initialTab) {
+    Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => SessionPage(session: s, initialTab: initialTab)),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    final filtered = sessions.where((s) {
-      if (query.isEmpty) return true;
-      final t = (s['title'] ?? '').toString();
-      final sm = (s['summary'] ?? '').toString();
-      return t.contains(query) || sm.contains(query);
-    }).toList();
-
+    if (loading) {
+      return const Scaffold(body: Center(child: CircularProgressIndicator(color: kRed)));
+    }
+    final pages = [
+      HomePage(
+        sessions: sessions,
+        onOpenSession: _openSession,
+        onGoTab: (i) => setState(() => _tab = i),
+      ),
+      StatsPage(sessions: sessions),
+      FavoritesPage(sessions: sessions, onOpenSession: _openSession),
+      const SettingsPage(),
+    ];
     return Scaffold(
-      body: Container(
-        decoration: const BoxDecoration(
-          gradient: LinearGradient(
-            colors: [Color(0xFF0D47A1), Color(0xFF1976D2), Color(0xFFE3F2FD)],
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            stops: [0.0, 0.25, 0.55],
-          ),
-        ),
-        child: SafeArea(
-          child: loading
-              ? const Center(child: CircularProgressIndicator(color: Colors.white))
-              : Column(
+      body: pages[_tab],
+      bottomNavigationBar: NavigationBar(
+        backgroundColor: kSurface,
+        indicatorColor: kRed.withOpacity(0.18),
+        selectedIndex: _tab,
+        onDestinationSelected: (i) => setState(() => _tab = i),
+        destinations: const [
+          NavigationDestination(icon: Icon(Icons.home_outlined), selectedIcon: Icon(Icons.home, color: kRed), label: 'خانه'),
+          NavigationDestination(icon: Icon(Icons.bar_chart_outlined), selectedIcon: Icon(Icons.bar_chart, color: kRed), label: 'آمار'),
+          NavigationDestination(icon: Icon(Icons.star_border), selectedIcon: Icon(Icons.star, color: kRed), label: 'علاقه‌مندی‌ها'),
+          NavigationDestination(icon: Icon(Icons.settings_outlined), selectedIcon: Icon(Icons.settings, color: kRed), label: 'تنظیمات'),
+        ],
+      ),
+    );
+  }
+}
+
+// ================== صفحه اصلی ==================
+class HomePage extends StatefulWidget {
+  final List<dynamic> sessions;
+  final void Function(Map<String, dynamic>, int) onOpenSession;
+  final void Function(int) onGoTab;
+  const HomePage({super.key, required this.sessions, required this.onOpenSession, required this.onGoTab});
+
+  @override
+  State<HomePage> createState() => _HomePageState();
+}
+
+class _HomePageState extends State<HomePage> {
+  final PageController _pageCtrl = PageController();
+  int _bannerIndex = 0;
+
+  @override
+  Widget build(BuildContext context) {
+    final banners = [
+      {
+        'title': 'آماده باش برای آینده‌ی بهتر...',
+        'sub': '۲۹ پروتکل اورژانس پیش‌بیمارستانی',
+        'icon': Icons.medical_services_outlined,
+        'colors': [const Color(0xFF3A0B0B), kRedDark],
+      },
+      {
+        'title': 'تمرین تصمیم‌گیری بالینی',
+        'sub': 'سناریوهای واقعی با دو گزینه',
+        'icon': Icons.alt_route,
+        'colors': [const Color(0xFF1A1A2E), const Color(0xFF16213E)],
+      },
+      {
+        'title': 'آزمون و سنجش دانش',
+        'sub': 'سؤالات چهارگزینه‌ای هر مبحث',
+        'icon': Icons.quiz_outlined,
+        'colors': [const Color(0xFF0B2A2A), const Color(0xFF123D3D)],
+      },
+    ];
+
+    return SafeArea(
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.menu, color: kText, size: 28),
+              const SizedBox(width: 12),
+              const Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+                    Text('سلام 👋', style: TextStyle(color: kMuted, fontSize: 13)),
+                    Text('حسین سیتی', style: TextStyle(color: kText, fontSize: 18, fontWeight: FontWeight.bold)),
+                  ],
+                ),
+              ),
+              Stack(
+                children: [
+                  const Icon(Icons.notifications_none, color: kText, size: 28),
+                  Positioned(
+                    right: 2,
+                    top: 2,
+                    child: Container(
+                      width: 9,
+                      height: 9,
+                      decoration: const BoxDecoration(color: kRed, shape: BoxShape.circle),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          SizedBox(
+            height: 170,
+            child: PageView.builder(
+              controller: _pageCtrl,
+              itemCount: banners.length,
+              onPageChanged: (i) => setState(() => _bannerIndex = i),
+              itemBuilder: (_, i) {
+                final b = banners[i];
+                return Container(
+                  margin: const EdgeInsets.only(left: 4),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(20),
+                    gradient: LinearGradient(
+                      colors: (b['colors'] as List<Color>),
+                      begin: Alignment.topRight,
+                      end: Alignment.bottomLeft,
+                    ),
+                    border: Border.all(color: kRed.withOpacity(0.35)),
+                  ),
+                  child: Stack(
+                    children: [
+                      Positioned(
+                        left: -10,
+                        bottom: -10,
+                        child: Icon((b['icon'] as IconData), size: 140, color: Colors.white.withOpacity(0.08)),
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.all(20),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon((b['icon'] as IconData), color: kRed, size: 34),
+                            const SizedBox(height: 12),
+                            Text(
+                              b['title'].toString(),
+                              style: const TextStyle(color: kText, fontSize: 18, fontWeight: FontWeight.bold, height: 1.5),
+                            ),
+                            const SizedBox(height: 6),
+                            Text(b['sub'].toString(), style: const TextStyle(color: Colors.white70, fontSize: 13)),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              },
+            ),
+          ),
+          const SizedBox(height: 10),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: List.generate(
+              banners.length,
+              (i) => AnimatedContainer(
+                duration: const Duration(milliseconds: 250),
+                margin: const EdgeInsets.symmetric(horizontal: 3),
+                width: _bannerIndex == i ? 18 : 6,
+                height: 6,
+                decoration: BoxDecoration(
+                  color: _bannerIndex == i ? kRed : Colors.white24,
+                  borderRadius: BorderRadius.circular(6),
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 18),
+          GridView.count(
+            crossAxisCount: 2,
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            mainAxisSpacing: 12,
+            crossAxisSpacing: 12,
+            childAspectRatio: 1.15,
+            children: [
+              _menuCard(
+                icon: Icons.menu_book_outlined,
+                title: 'درس‌ها و منابع',
+                sub: 'پروتکل‌های کتاب',
+                onTap: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (_) => SessionsListPage(sessions: widget.sessions, onOpenSession: widget.onOpenSession)),
+                ),
+              ),
+              _menuCard(
+                icon: Icons.play_circle_outline,
+                title: 'آزمون‌ها و تست‌ها',
+                sub: 'سؤالات چهارگزینه‌ای',
+                onTap: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (_) => QuizCenterPage(sessions: widget.sessions, onOpenSession: widget.onOpenSession)),
+                ),
+              ),
+              _menuCard(
+                icon: Icons.alt_route,
+                title: 'تمرین تصمیم‌گیری',
+                sub: 'سناریوهای بالینی',
+                onTap: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (_) => PracticeCenterPage(sessions: widget.sessions, onOpenSession: widget.onOpenSession)),
+                ),
+              ),
+              _menuCard(
+                icon: Icons.calculate_outlined,
+                title: 'جداول و منابع',
+                sub: 'دوز، آنتی‌دوت‌ها',
+                onTap: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => SessionsListPage(
+                      sessions: widget.sessions.where((s) => (s['title'] ?? '').toString().contains('جدول')).toList(),
+                      onOpenSession: widget.onOpenSession,
+                      title: 'جداول و منابع',
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 18),
+          ValueListenableBuilder<Set<String>>(
+            valueListenable: ProgressStore.completed,
+            builder: (context, done, _) {
+              final total = widget.sessions.length;
+              final pct = total == 0 ? 0 : ((done.length / total) * 100).round();
+              return Container(
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: kCard,
+                  borderRadius: BorderRadius.circular(18),
+                  border: Border.all(color: kRed.withOpacity(0.25)),
+                ),
+                child: Row(
+                  children: [
+                    const Icon(Icons.emoji_events, color: Colors.amber, size: 34),
+                    const SizedBox(width: 12),
+                    Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Row(
-                            children: [
-                              Icon(Icons.medical_services_outlined, color: Colors.white, size: 28),
-                              SizedBox(width: 10),
-                              Expanded(
-                                child: Text(
-                                  'درمان‌های گام‌به‌گام\nاورژانس پیش‌بیمارستانی ۱۱۵',
-                                  style: TextStyle(
-                                    color: Colors.white,
-                                    fontSize: 20,
-                                    fontWeight: FontWeight.bold,
-                                    height: 1.4,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 12),
-                          TextField(
-                            onChanged: (v) => setState(() => query = v.trim()),
-                            decoration: InputDecoration(
-                              hintText: 'جستجوی پروتکل یا مبحث...',
-                              prefixIcon: const Icon(Icons.search),
-                              filled: true,
-                              fillColor: Colors.white.withOpacity(0.94),
-                              border: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(16),
-                                borderSide: BorderSide.none,
-                              ),
+                          const Text('پیشرفت شما', style: TextStyle(color: kText, fontWeight: FontWeight.bold)),
+                          const SizedBox(height: 8),
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(10),
+                            child: LinearProgressIndicator(
+                              value: pct / 100,
+                              minHeight: 8,
+                              backgroundColor: Colors.white12,
+                              color: kRed,
                             ),
                           ),
                         ],
                       ),
                     ),
-                    Expanded(
-                      child: ListView.builder(
-                        padding: const EdgeInsets.all(12),
-                        itemCount: filtered.length,
-                        itemBuilder: (_, i) {
-                          final s = filtered[i];
-                          final qCount = (s['questions'] as List?)?.length ?? 0;
-                          final dCount = (s['decision_practice'] as List?)?.length ?? 0;
-                          return Card(
-                            elevation: 4,
-                            shadowColor: Colors.blue.withOpacity(0.25),
-                            margin: const EdgeInsets.symmetric(vertical: 6),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(18),
-                            ),
-                            child: InkWell(
-                              borderRadius: BorderRadius.circular(18),
-                              onTap: () => Navigator.push(
-                                context,
-                                MaterialPageRoute(
-                                  builder: (_) => SessionPage(session: s),
-                                ),
-                              ),
-                              child: Padding(
-                                padding: const EdgeInsets.all(14),
-                                child: Row(
-                                  children: [
-                                    Container(
-                                      width: 44,
-                                      height: 44,
-                                      decoration: const BoxDecoration(
-                                        shape: BoxShape.circle,
-                                        gradient: LinearGradient(
-                                          colors: [Color(0xFF1565C0), Color(0xFF42A5F5)],
-                                        ),
-                                      ),
-                                      alignment: Alignment.center,
-                                      child: Text(
-                                        '${i + 1}',
-                                        style: const TextStyle(
-                                          color: Colors.white,
-                                          fontWeight: FontWeight.bold,
-                                        ),
-                                      ),
-                                    ),
-                                    const SizedBox(width: 12),
-                                    Expanded(
-                                      child: Column(
-                                        crossAxisAlignment: CrossAxisAlignment.start,
-                                        children: [
-                                          Text(
-                                            s['title'] ?? '',
-                                            style: const TextStyle(
-                                              fontWeight: FontWeight.bold,
-                                              fontSize: 15,
-                                            ),
-                                          ),
-                                          if ((s['summary'] ?? '').toString().isNotEmpty) ...[
-                                            const SizedBox(height: 3),
-                                            Text(
-                                              s['summary'].toString(),
-                                              maxLines: 2,
-                                              overflow: TextOverflow.ellipsis,
-                                              style: TextStyle(
-                                                color: Colors.grey.shade700,
-                                                fontSize: 12,
-                                              ),
-                                            ),
-                                          ],
-                                          const SizedBox(height: 4),
-                                          Text(
-                                            '$dCount تمرین تصمیم • $qCount سؤال',
-                                            style: TextStyle(
-                                              color: Colors.blue.shade700,
-                                              fontSize: 11,
-                                              fontWeight: FontWeight.w600,
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                    const Icon(Icons.arrow_forward_ios, size: 16),
-                                  ],
-                                ),
-                              ),
-                            ),
-                          );
-                        },
-                      ),
-                    ),
+                    const SizedBox(width: 12),
+                    Text('$pct٪', style: const TextStyle(color: kText, fontWeight: FontWeight.bold)),
                   ],
                 ),
+              );
+            },
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _menuCard({required IconData icon, required String title, required String sub, required VoidCallback onTap}) {
+    return InkWell(
+      borderRadius: BorderRadius.circular(18),
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: kCard,
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(color: Colors.white10),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Container(
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: kRed.withOpacity(0.15),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Icon(icon, color: kRed, size: 26),
+            ),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(title, style: const TextStyle(color: kText, fontWeight: FontWeight.bold, fontSize: 14)),
+                const SizedBox(height: 2),
+                Text(sub, style: const TextStyle(color: kMuted, fontSize: 11)),
+              ],
+            ),
+          ],
         ),
       ),
     );
   }
 }
 
+// ================== لیست درس‌ها ==================
+class SessionsListPage extends StatefulWidget {
+  final List<dynamic> sessions;
+  final void Function(Map<String, dynamic>, int) onOpenSession;
+  final String title;
+  const SessionsListPage({super.key, required this.sessions, required this.onOpenSession, this.title = 'درس‌ها و منابع'});
+
+  @override
+  State<SessionsListPage> createState() => _SessionsListPageState();
+}
+
+class _SessionsListPageState extends State<SessionsListPage> {
+  String query = '';
+  String filter = 'همه';
+
+  String _categoryOf(Map s) {
+    final t = (s['title'] ?? '').toString();
+    if (t.contains('پروتکل')) return 'پروتکل‌ها';
+    if (t.contains('جدول')) return 'جداول';
+    if (t.contains('مقدمه') || t.contains('سیستم')) return 'مقدمه';
+    return 'سایر';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final filtered = widget.sessions.where((s) {
+      final m = s as Map;
+      final t = (m['title'] ?? '').toString();
+      final sm = (m['summary'] ?? '').toString();
+      final okQuery = query.isEmpty || t.contains(query) || sm.contains(query);
+      final okFilter = filter == 'همه' || _categoryOf(m) == filter;
+      return okQuery && okFilter;
+    }).toList();
+
+    return Scaffold(
+      appBar: AppBar(title: Text(widget.title)),
+      body: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+            child: TextField(
+              onChanged: (v) => setState(() => query = v.trim()),
+              style: const TextStyle(color: kText),
+              decoration: InputDecoration(
+                hintText: 'جستجوی مبحث...',
+                hintStyle: const TextStyle(color: kMuted),
+                prefixIcon: const Icon(Icons.search, color: kMuted),
+                filled: true,
+                fillColor: kSurface,
+                border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none),
+              ),
+            ),
+          ),
+          SizedBox(
+            height: 52,
+            child: ListView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+              children: ['همه', 'پروتکل‌ها', 'مقدمه', 'جداول', 'سایر'].map((c) {
+                final selected = filter == c;
+                return Padding(
+                  padding: const EdgeInsets.only(left: 8),
+                  child: ChoiceChip(
+                    label: Text(c),
+                    selected: selected,
+                    onSelected: (_) => setState(() => filter = c),
+                    selectedColor: kRed,
+                    backgroundColor: kCard,
+                    labelStyle: TextStyle(color: selected ? Colors.white : kMuted, fontWeight: FontWeight.bold),
+                    side: BorderSide(color: selected ? kRed : Colors.white12),
+                  ),
+                );
+              }).toList(),
+            ),
+          ),
+          Expanded(
+            child: ListView.builder(
+              padding: const EdgeInsets.all(16),
+              itemCount: filtered.length,
+              itemBuilder: (_, i) {
+                final s = filtered[i] as Map;
+                final q = (s['questions'] as List?)?.length ?? 0;
+                final d = (s['decision_practice'] as List?)?.length ?? 0;
+                return Padding(
+                  padding: const EdgeInsets.only(bottom: 12),
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(18),
+                    onTap: () => widget.onOpenSession(Map<String, dynamic>.from(s), 0),
+                    child: Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: kCard,
+                        borderRadius: BorderRadius.circular(18),
+                        border: Border.all(color: Colors.white10),
+                      ),
+                      child: Row(
+                        children: [
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(12),
+                            child: SizedBox(
+                              width: 74,
+                              height: 74,
+                              child: _thumb(s),
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text((s['title'] ?? '').toString(), maxLines: 2, overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(color: kText, fontWeight: FontWeight.bold, fontSize: 14, height: 1.5)),
+                                const SizedBox(height: 4),
+                                Text('$d تمرین • $q سؤال', style: const TextStyle(color: kMuted, fontSize: 11)),
+                              ],
+                            ),
+                          ),
+                          const Icon(Icons.arrow_forward_ios, color: kMuted, size: 15),
+                        ],
+                      ),
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _thumb(Map s) {
+    final bg = (s['bg_image'] ?? '').toString();
+    if (bg.isNotEmpty) {
+      return Image.asset(bg, fit: BoxFit.cover, errorBuilder: (_, __, ___) => _fallbackThumb());
+    }
+    return _fallbackThumb();
+  }
+
+  Widget _fallbackThumb() {
+    return Container(
+      decoration: const BoxDecoration(
+        gradient: LinearGradient(colors: [kRedDark, kBg], begin: Alignment.topRight, end: Alignment.bottomLeft),
+      ),
+      child: const Icon(Icons.medical_services_outlined, color: kRed, size: 34),
+    );
+  }
+}
+
+// ================== مرکز آزمون‌ها ==================
+class QuizCenterPage extends StatelessWidget {
+  final List<dynamic> sessions;
+  final void Function(Map<String, dynamic>, int) onOpenSession;
+  const QuizCenterPage({super.key, required this.sessions, required this.onOpenSession});
+
+  @override
+  Widget build(BuildContext context) {
+    final withQuiz = sessions.where((s) => ((s['questions'] as List?)?.isNotEmpty ?? false)).toList();
+    return Scaffold(
+      appBar: AppBar(title: const Text('آزمون‌ها و تست‌ها')),
+      body: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          Container(
+            padding: const EdgeInsets.all(18),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(20),
+              gradient: const LinearGradient(colors: [Color(0xFF2A0A0A), kRedDark]),
+              border: Border.all(color: kRed.withOpacity(0.4)),
+            ),
+            child: const Row(
+              children: [
+                Icon(Icons.fact_check_outlined, color: kRed, size: 42),
+                SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('آزمون‌های جامع', style: TextStyle(color: kText, fontWeight: FontWeight.bold, fontSize: 16)),
+                      SizedBox(height: 4),
+                      Text('سنجش دانش بر اساس پروتکل‌های کتاب', style: TextStyle(color: Colors.white70, fontSize: 12)),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 16),
+          if (withQuiz.isEmpty)
+            const Padding(
+              padding: EdgeInsets.all(24),
+              child: Text('هنوز آزمونی ساخته نشده است', textAlign: TextAlign.center, style: TextStyle(color: kMuted)),
+            )
+          else
+            ...withQuiz.map((s) {
+              final m = s as Map;
+              final qCount = (m['questions'] as List?)?.length ?? 0;
+              return Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: Container(
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: kCard,
+                    borderRadius: BorderRadius.circular(18),
+                    border: Border.all(color: Colors.white10),
+                  ),
+                  child: Row(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.all(10),
+                        decoration: BoxDecoration(color: kRed.withOpacity(0.15), borderRadius: BorderRadius.circular(12)),
+                        child: const Icon(Icons.quiz_outlined, color: kRed),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text((m['title'] ?? '').toString(), maxLines: 2, overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(color: kText, fontWeight: FontWeight.bold, fontSize: 13.5)),
+                            const SizedBox(height: 4),
+                            Text('$qCount سؤال چهارگزینه‌ای', style: const TextStyle(color: kMuted, fontSize: 11)),
+                          ],
+                        ),
+                      ),
+                      ElevatedButton(
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: kRed,
+                          foregroundColor: Colors.white,
+                          shape: const CircleBorder(),
+                          padding: const EdgeInsets.all(12),
+                        ),
+                        onPressed: () => onOpenSession(Map<String, dynamic>.from(m), 3),
+                        child: const Icon(Icons.play_arrow),
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            }),
+        ],
+      ),
+    );
+  }
+}
+
+// ================== مرکز تمرین تصمیم‌گیری ==================
+class PracticeCenterPage extends StatelessWidget {
+  final List<dynamic> sessions;
+  final void Function(Map<String, dynamic>, int) onOpenSession;
+  const PracticeCenterPage({super.key, required this.sessions, required this.onOpenSession});
+
+  @override
+  Widget build(BuildContext context) {
+    final withPractice = sessions.where((s) => ((s['decision_practice'] as List?)?.isNotEmpty ?? false)).toList();
+    return Scaffold(
+      appBar: AppBar(title: const Text('تمرین تصمیم‌گیری')),
+      body: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          Container(
+            padding: const EdgeInsets.all(18),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(20),
+              gradient: const LinearGradient(colors: [Color(0xFF10162A), Color(0xFF1B2440)]),
+              border: Border.all(color: Colors.blueAccent.withOpacity(0.3)),
+            ),
+            child: const Row(
+              children: [
+                Icon(Icons.alt_route, color: Colors.lightBlueAccent, size: 42),
+                SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('سناریوهای بالینی', style: TextStyle(color: kText, fontWeight: FontWeight.bold, fontSize: 16)),
+                      SizedBox(height: 4),
+                      Text('تصمیم‌گیری گام‌به‌گام با دو گزینه', style: TextStyle(color: Colors.white70, fontSize: 12)),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 16),
+          if (withPractice.isEmpty)
+            const Padding(
+              padding: EdgeInsets.all(24),
+              child: Text('هنوز تمرینی ساخته نشده است', textAlign: TextAlign.center, style: TextStyle(color: kMuted)),
+            )
+          else
+            ...withPractice.map((s) {
+              final m = s as Map;
+              final dCount = (m['decision_practice'] as List?)?.length ?? 0;
+              return Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: Container(
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: kCard,
+                    borderRadius: BorderRadius.circular(18),
+                    border: Border.all(color: Colors.white10),
+                  ),
+                  child: Row(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.all(10),
+                        decoration: BoxDecoration(color: Colors.blueAccent.withOpacity(0.15), borderRadius: BorderRadius.circular(12)),
+                        child: const Icon(Icons.alt_route, color: Colors.lightBlueAccent),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text((m['title'] ?? '').toString(), maxLines: 2, overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(color: kText, fontWeight: FontWeight.bold, fontSize: 13.5)),
+                            const SizedBox(height: 4),
+                            Text('$dCount مرحله تصمیم‌گیری', style: const TextStyle(color: kMuted, fontSize: 11)),
+                          ],
+                        ),
+                      ),
+                      ElevatedButton(
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: kRed,
+                          foregroundColor: Colors.white,
+                          shape: const CircleBorder(),
+                          padding: const EdgeInsets.all(12),
+                        ),
+                        onPressed: () => onOpenSession(Map<String, dynamic>.from(m), 2),
+                        child: const Icon(Icons.play_arrow),
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            }),
+        ],
+      ),
+    );
+  }
+}
+
+// ================== آمار ==================
+class StatsPage extends StatelessWidget {
+  final List<dynamic> sessions;
+  const StatsPage({super.key, required this.sessions});
+
+  @override
+  Widget build(BuildContext context) {
+    int qTotal = 0, dTotal = 0;
+    for (final s in sessions) {
+      qTotal += ((s['questions'] as List?)?.length ?? 0);
+      dTotal += ((s['decision_practice'] as List?)?.length ?? 0);
+    }
+    return Scaffold(
+      appBar: AppBar(title: const Text('آمار')),
+      body: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          _statCard(Icons.menu_book, 'تعداد مباحث', '${sessions.length}'),
+          _statCard(Icons.quiz_outlined, 'تعداد سؤالات', '$qTotal'),
+          _statCard(Icons.alt_route, 'مراحل تمرین تصمیم', '$dTotal'),
+          ValueListenableBuilder<Set<String>>(
+            valueListenable: ProgressStore.completed,
+            builder: (_, done, __) => _statCard(Icons.emoji_events, 'مباحث تکمیل‌شده', '${done.length}'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _statCard(IconData icon, String title, String value) {
+    return Container(
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: kCard,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: Colors.white10),
+      ),
+      child: Row(
+        children: [
+          Container(
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(color: kRed.withOpacity(0.15), borderRadius: BorderRadius.circular(12)),
+            child: Icon(icon, color: kRed),
+          ),
+          const SizedBox(width: 12),
+          Expanded(child: Text(title, style: const TextStyle(color: kText, fontWeight: FontWeight.bold))),
+          Text(value, style: const TextStyle(color: kRed, fontWeight: FontWeight.bold, fontSize: 18)),
+        ],
+      ),
+    );
+  }
+}
+
+// ================== علاقه‌مندی‌ها ==================
+class FavoritesPage extends StatelessWidget {
+  final List<dynamic> sessions;
+  final void Function(Map<String, dynamic>, int) onOpenSession;
+  const FavoritesPage({super.key, required this.sessions, required this.onOpenSession});
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('علاقه‌مندی‌ها')),
+      body: ValueListenableBuilder<Set<String>>(
+        valueListenable: FavoritesStore.favorites,
+        builder: (_, favs, __) {
+          final items = sessions.where((s) => favs.contains((s['title'] ?? '').toString())).toList();
+          if (items.isEmpty) {
+            return const Center(
+              child: Padding(
+                padding: EdgeInsets.all(24),
+                child: Text('هنوز مبحثی را نشان‌دار نکرده‌اید.\nاز داخل هر جلسه روی ستاره بزنید.', textAlign: TextAlign.center, style: TextStyle(color: kMuted)),
+              ),
+            );
+          }
+          return ListView.builder(
+            padding: const EdgeInsets.all(16),
+            itemCount: items.length,
+            itemBuilder: (_, i) {
+              final s = items[i] as Map;
+              return Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: ListTile(
+                  tileColor: kCard,
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                  leading: const Icon(Icons.star, color: kRed),
+                  title: Text((s['title'] ?? '').toString(), style: const TextStyle(color: kText, fontSize: 14)),
+                  trailing: const Icon(Icons.arrow_forward_ios, color: kMuted, size: 15),
+                  onTap: () => onOpenSession(Map<String, dynamic>.from(s), 0),
+                ),
+              );
+            },
+          );
+        },
+      ),
+    );
+  }
+}
+
+// ================== تنظیمات ==================
+class SettingsPage extends StatelessWidget {
+  const SettingsPage({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('تنظیمات')),
+      body: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(color: kCard, borderRadius: BorderRadius.circular(18)),
+            child: const Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('درباره اپلیکیشن', style: TextStyle(color: kText, fontWeight: FontWeight.bold, fontSize: 16)),
+                SizedBox(height: 8),
+                Text(
+                  'این اپلیکیشن بر اساس کتاب «درمان‌های گام‌به‌گام در اورژانس پیش‌بیمارستانی (ویرایش دوم)» ساخته شده و شامل پروتکل‌ها، فلوچارت کلی، تمرین تصمیم‌گیری و سؤالات چهارگزینه‌ای است.',
+                  style: TextStyle(color: kMuted, height: 1.8),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
+          Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: kRed.withOpacity(0.08),
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(color: kRed.withOpacity(0.4)),
+            ),
+            child: const Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(Icons.warning_amber_rounded, color: kRed),
+                SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    'این اپلیکیشن صرفاً جنبه آموزشی دارد و جایگزین تصمیم‌گیری بالینی، پروتکل رسمی یا مشاوره پزشک نیست.',
+                    style: TextStyle(color: kText, height: 1.7),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+// ================== صفحه جلسه با ۴ تب ==================
 class SessionPage extends StatefulWidget {
   final Map<String, dynamic> session;
-  const SessionPage({super.key, required this.session});
+  final int initialTab;
+  const SessionPage({super.key, required this.session, this.initialTab = 0});
   @override
   State<SessionPage> createState() => _SessionPageState();
 }
@@ -227,21 +1012,39 @@ class _SessionPageState extends State<SessionPage>
   @override
   void initState() {
     super.initState();
-    _tab = TabController(length: 4, vsync: this);
+    _tab = TabController(length: 4, vsync: this, initialIndex: widget.initialTab.clamp(0, 3));
+  }
+
+  @override
+  void dispose() {
+    _tab.dispose();
+    super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    final bgPath = (widget.session['bg_image'] ?? '').toString();
+    final title = (widget.session['title'] ?? '').toString();
     return Scaffold(
       appBar: AppBar(
-        title: Text(
-          widget.session['title'] ?? '',
-          style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
-        ),
+        title: Text(title, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold)),
+        actions: [
+          ValueListenableBuilder<Set<String>>(
+            valueListenable: FavoritesStore.favorites,
+            builder: (_, favs, __) {
+              final isFav = favs.contains(title);
+              return IconButton(
+                icon: Icon(isFav ? Icons.star : Icons.star_border, color: isFav ? Colors.amber : kText),
+                onPressed: () => FavoritesStore.toggle(title),
+              );
+            },
+          ),
+        ],
         bottom: TabBar(
           controller: _tab,
           isScrollable: true,
+          indicatorColor: kRed,
+          labelColor: kRed,
+          unselectedLabelColor: kMuted,
           tabs: const [
             Tab(icon: Icon(Icons.menu_book_outlined), text: 'متن'),
             Tab(icon: Icon(Icons.account_tree_outlined), text: 'فلوچارت'),
@@ -250,38 +1053,18 @@ class _SessionPageState extends State<SessionPage>
           ],
         ),
       ),
-      body: Stack(
+      body: TabBarView(
+        controller: _tab,
         children: [
-          Container(
-            decoration: const BoxDecoration(
-              gradient: LinearGradient(
-                colors: [Color(0xFFF2F7FF), Color(0xFFE3F2FD), Color(0xFFFFFFFF)],
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-              ),
-            ),
+          _buildRichText(),
+          _buildFlowchart(),
+          DecisionPractice(
+            steps: (widget.session['decision_practice'] as List?) ?? [],
+            onCompleted: () => ProgressStore.markCompleted(title),
           ),
-          if (bgPath.isNotEmpty)
-            Positioned.fill(
-              child: Opacity(
-                opacity: 0.07,
-                child: Image.asset(
-                  bgPath,
-                  fit: BoxFit.cover,
-                  errorBuilder: (_, __, ___) => const SizedBox.shrink(),
-                ),
-              ),
-            ),
-          TabBarView(
-            controller: _tab,
-            children: [
-              _buildRichText(),
-              _buildFlowchart(),
-              DecisionPractice(
-                steps: (widget.session['decision_practice'] as List?) ?? [],
-              ),
-              QuizView(questions: (widget.session['questions'] as List?) ?? []),
-            ],
+          QuizView(
+            questions: (widget.session['questions'] as List?) ?? [],
+            onCompleted: () => ProgressStore.markCompleted(title),
           ),
         ],
       ),
@@ -299,14 +1082,12 @@ class _SessionPageState extends State<SessionPage>
     }
     return SingleChildScrollView(
       padding: const EdgeInsets.all(16),
-      child: Card(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-        child: Padding(
-          padding: const EdgeInsets.all(18),
-          child: Text(
-            widget.session['text'] ?? '—',
-            style: const TextStyle(fontSize: 15, height: 2.0),
-          ),
+      child: Container(
+        padding: const EdgeInsets.all(18),
+        decoration: BoxDecoration(color: kCard, borderRadius: BorderRadius.circular(18)),
+        child: Text(
+          (widget.session['text'] ?? '—').toString(),
+          style: const TextStyle(color: kText, fontSize: 15, height: 2.0),
         ),
       ),
     );
@@ -331,10 +1112,14 @@ class _SessionPageState extends State<SessionPage>
   }
 
   Widget _sectionCard({required Widget child, String? title, IconData? icon, Color? accent}) {
-    return Card(
-      elevation: 2,
+    final ac = accent ?? kRed;
+    return Container(
       margin: const EdgeInsets.symmetric(vertical: 8),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+      decoration: BoxDecoration(
+        color: kCard,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: Colors.white10),
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -342,22 +1127,15 @@ class _SessionPageState extends State<SessionPage>
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
               decoration: BoxDecoration(
-                color: (accent ?? Colors.blue).withOpacity(0.1),
+                color: ac.withOpacity(0.15),
                 borderRadius: const BorderRadius.vertical(top: Radius.circular(18)),
               ),
               child: Row(
                 children: [
-                  Icon(icon ?? Icons.article_outlined, color: accent ?? Colors.blue.shade800, size: 20),
+                  Icon(icon ?? Icons.article_outlined, color: ac, size: 20),
                   const SizedBox(width: 8),
                   Expanded(
-                    child: Text(
-                      title,
-                      style: TextStyle(
-                        fontWeight: FontWeight.bold,
-                        color: accent ?? Colors.blue.shade900,
-                        fontSize: 15,
-                      ),
-                    ),
+                    child: Text(title, style: TextStyle(fontWeight: FontWeight.bold, color: kText, fontSize: 15)),
                   ),
                 ],
               ),
@@ -372,10 +1150,9 @@ class _SessionPageState extends State<SessionPage>
     return _sectionCard(
       title: title.isEmpty ? null : title,
       icon: Icons.notes,
-      accent: Colors.blue.shade700,
       child: Text(
         (block['content'] ?? '').toString(),
-        style: const TextStyle(fontSize: 15, height: 1.95),
+        style: const TextStyle(color: kText, fontSize: 15, height: 1.95),
       ),
     );
   }
@@ -385,7 +1162,7 @@ class _SessionPageState extends State<SessionPage>
     return _sectionCard(
       title: title.isEmpty ? 'گام‌ها' : title,
       icon: Icons.format_list_numbered,
-      accent: Colors.teal.shade700,
+      accent: Colors.orangeAccent,
       child: Column(
         children: List.generate(items.length, (i) {
           final isLast = i == items.length - 1;
@@ -397,29 +1174,21 @@ class _SessionPageState extends State<SessionPage>
                   Container(
                     width: 28,
                     height: 28,
-                    decoration: BoxDecoration(
+                    decoration: const BoxDecoration(
                       shape: BoxShape.circle,
-                      gradient: LinearGradient(
-                        colors: [Colors.teal.shade600, Colors.teal.shade300],
-                      ),
+                      gradient: LinearGradient(colors: [kRed, kRedDark]),
                     ),
                     alignment: Alignment.center,
-                    child: Text(
-                      '${i + 1}',
-                      style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.bold),
-                    ),
+                    child: Text('${i + 1}', style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.bold)),
                   ),
-                  if (!isLast) Container(width: 2, height: 34, color: Colors.teal.shade200),
+                  if (!isLast) Container(width: 2, height: 34, color: kRed.withOpacity(0.3)),
                 ],
               ),
               const SizedBox(width: 10),
               Expanded(
                 child: Padding(
                   padding: const EdgeInsets.only(top: 3, bottom: 14),
-                  child: Text(
-                    items[i].toString(),
-                    style: const TextStyle(fontSize: 14.5, height: 1.7),
-                  ),
+                  child: Text(items[i].toString(), style: const TextStyle(color: kText, fontSize: 14.5, height: 1.7)),
                 ),
               ),
             ],
@@ -436,41 +1205,33 @@ class _SessionPageState extends State<SessionPage>
     return _sectionCard(
       title: title.isEmpty ? 'جدول' : title,
       icon: Icons.table_chart,
-      accent: Colors.indigo.shade700,
+      accent: Colors.lightBlueAccent,
       child: SingleChildScrollView(
         scrollDirection: Axis.horizontal,
         child: Table(
           defaultVerticalAlignment: TableCellVerticalAlignment.middle,
-          border: TableBorder.all(color: Colors.blue.shade100, width: 1, borderRadius: BorderRadius.circular(10)),
+          border: TableBorder.all(color: Colors.white12, width: 1, borderRadius: BorderRadius.circular(10)),
           children: [
             if (headers.isNotEmpty)
               TableRow(
-                decoration: BoxDecoration(color: Colors.indigo.shade600),
+                decoration: const BoxDecoration(color: kRedDark),
                 children: headers.map((h) {
                   return Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                    child: Text(
-                      h.toString(),
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13),
-                    ),
+                    child: Text(h.toString(), textAlign: TextAlign.center,
+                        style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13)),
                   );
                 }).toList(),
               ),
             ...List.generate(rows.length, (r) {
               final row = (rows[r] as List?) ?? [];
               return TableRow(
-                decoration: BoxDecoration(
-                  color: r % 2 == 0 ? Colors.white : Colors.blue.shade50.withOpacity(0.5),
-                ),
+                decoration: BoxDecoration(color: r % 2 == 0 ? kSurface : kCard),
                 children: row.map((cell) {
                   return Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
-                    child: Text(
-                      cell.toString(),
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(fontSize: 13.5, height: 1.5),
-                    ),
+                    child: Text(cell.toString(), textAlign: TextAlign.center,
+                        style: const TextStyle(color: kText, fontSize: 13.5, height: 1.5)),
                   );
                 }).toList(),
               );
@@ -483,13 +1244,13 @@ class _SessionPageState extends State<SessionPage>
 
   Widget _buildAlertBlock(Map block, String title) {
     final level = (block['level'] ?? 'info').toString();
-    Color base = Colors.blue;
+    Color base = Colors.lightBlueAccent;
     IconData icon = Icons.info_outline;
     if (level == 'warning') {
-      base = Colors.orange.shade800;
+      base = Colors.orangeAccent;
       icon = Icons.warning_amber_rounded;
     } else if (level == 'danger') {
-      base = Colors.red.shade700;
+      base = kRed;
       icon = Icons.dangerous_outlined;
     }
     return Container(
@@ -509,10 +1270,9 @@ class _SessionPageState extends State<SessionPage>
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                if (title.isNotEmpty)
-                  Text(title, style: TextStyle(fontWeight: FontWeight.bold, color: base, fontSize: 15)),
+                if (title.isNotEmpty) Text(title, style: TextStyle(fontWeight: FontWeight.bold, color: base, fontSize: 15)),
                 const SizedBox(height: 4),
-                Text((block['content'] ?? '').toString(), style: const TextStyle(fontSize: 14.5, height: 1.8)),
+                Text((block['content'] ?? '').toString(), style: const TextStyle(color: kText, fontSize: 14.5, height: 1.8)),
               ],
             ),
           ),
@@ -525,10 +1285,9 @@ class _SessionPageState extends State<SessionPage>
     final path = (block['path'] ?? '').toString();
     final caption = (block['caption'] ?? '').toString();
     if (path.isEmpty) return const SizedBox.shrink();
-    return Card(
-      elevation: 3,
+    return Container(
       margin: const EdgeInsets.symmetric(vertical: 8),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      decoration: BoxDecoration(color: kCard, borderRadius: BorderRadius.circular(16)),
       clipBehavior: Clip.antiAlias,
       child: Column(
         children: [
@@ -537,19 +1296,15 @@ class _SessionPageState extends State<SessionPage>
             fit: BoxFit.contain,
             errorBuilder: (_, __, ___) => const Padding(
               padding: EdgeInsets.all(20),
-              child: Text('تصویر در دسترس نیست', style: TextStyle(color: Colors.grey)),
+              child: Text('تصویر در دسترس نیست', style: TextStyle(color: kMuted)),
             ),
           ),
           if (caption.isNotEmpty)
             Container(
               width: double.infinity,
               padding: const EdgeInsets.all(10),
-              color: Colors.blue.shade50,
-              child: Text(
-                caption,
-                textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 12.5, color: Colors.blue.shade900),
-              ),
+              color: kSurface,
+              child: Text(caption, textAlign: TextAlign.center, style: const TextStyle(fontSize: 12.5, color: kMuted)),
             ),
         ],
       ),
@@ -559,7 +1314,7 @@ class _SessionPageState extends State<SessionPage>
   Widget _buildFlowchart() {
     final nodes = (widget.session['flowchart']?['nodes'] as List?) ?? [];
     if (nodes.isEmpty) {
-      return const Center(child: Text('فلوچارتی ثبت نشده است'));
+      return const Center(child: Text('فلوچارتی ثبت نشده است', style: TextStyle(color: kMuted)));
     }
     return ListView(
       padding: const EdgeInsets.all(18),
@@ -581,21 +1336,18 @@ class _SessionPageState extends State<SessionPage>
           if (!isRoot)
             Row(
               children: [
-                Container(margin: const EdgeInsets.only(left: 10), width: 2, height: 18, color: Colors.blue.shade300),
-                Container(width: 8, height: 8, decoration: BoxDecoration(color: Colors.blue.shade400, shape: BoxShape.circle)),
-                Expanded(child: Container(height: 2, color: Colors.blue.shade200)),
+                Container(margin: const EdgeInsets.only(left: 10), width: 2, height: 18, color: kRed.withOpacity(0.4)),
+                Container(width: 8, height: 8, decoration: const BoxDecoration(color: kRed, shape: BoxShape.circle)),
+                Expanded(child: Container(height: 2, color: kRed.withOpacity(0.25))),
               ],
             ),
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
             decoration: BoxDecoration(
-              gradient: isRoot ? const LinearGradient(colors: [Color(0xFF0D47A1), Color(0xFF1E88E5)]) : null,
-              color: isRoot ? null : Colors.white,
+              gradient: isRoot ? const LinearGradient(colors: [kRed, kRedDark]) : null,
+              color: isRoot ? null : kCard,
               borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: isRoot ? Colors.transparent : Colors.blue.shade200, width: 1.5),
-              boxShadow: [
-                BoxShadow(color: Colors.blue.withOpacity(0.1), blurRadius: 8, offset: const Offset(0, 4))
-              ],
+              border: Border.all(color: isRoot ? Colors.transparent : Colors.white12, width: 1.5),
             ),
             child: Row(
               children: [
@@ -603,11 +1355,11 @@ class _SessionPageState extends State<SessionPage>
                   padding: const EdgeInsets.all(6),
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
-                    color: isRoot ? Colors.white.withOpacity(0.2) : Colors.blue.shade50,
+                    color: isRoot ? Colors.white.withOpacity(0.2) : kRed.withOpacity(0.15),
                   ),
                   child: Icon(
                     isRoot ? Icons.flag_rounded : Icons.subdirectory_arrow_left,
-                    color: isRoot ? Colors.white : Colors.blue.shade800,
+                    color: isRoot ? Colors.white : kRed,
                     size: 18,
                   ),
                 ),
@@ -619,20 +1371,14 @@ class _SessionPageState extends State<SessionPage>
                       Text(
                         (raw['label'] ?? '').toString(),
                         style: TextStyle(
-                          color: isRoot ? Colors.white : const Color(0xFF0D47A1),
+                          color: isRoot ? Colors.white : kText,
                           fontWeight: FontWeight.bold,
                           fontSize: 14.5,
                         ),
                       ),
                       if (detail.isNotEmpty) ...[
                         const SizedBox(height: 2),
-                        Text(
-                          detail,
-                          style: TextStyle(
-                            color: isRoot ? Colors.white70 : Colors.grey.shade600,
-                            fontSize: 12,
-                          ),
-                        ),
+                        Text(detail, style: TextStyle(color: isRoot ? Colors.white70 : kMuted, fontSize: 12)),
                       ],
                     ],
                   ),
@@ -646,9 +1392,11 @@ class _SessionPageState extends State<SessionPage>
   }
 }
 
+// ================== تمرین تصمیم‌گیری ==================
 class DecisionPractice extends StatefulWidget {
   final List<dynamic> steps;
-  const DecisionPractice({super.key, required this.steps});
+  final VoidCallback? onCompleted;
+  const DecisionPractice({super.key, required this.steps, this.onCompleted});
   @override
   State<DecisionPractice> createState() => _DecisionPracticeState();
 }
@@ -686,11 +1434,10 @@ class _DecisionPracticeState extends State<DecisionPractice> {
       return const Center(
         child: Padding(
           padding: EdgeInsets.all(24),
-          child: Text('برای این مبحث تمرینی ساخته نشده است', textAlign: TextAlign.center),
+          child: Text('برای این مبحث تمرینی ساخته نشده است', textAlign: TextAlign.center, style: TextStyle(color: kMuted)),
         ),
       );
     }
-
     final step = widget.steps[_index] as Map;
     final options = _normOptions(step['options']);
     final answered = _picked != null;
@@ -705,7 +1452,8 @@ class _DecisionPracticeState extends State<DecisionPractice> {
             value: _results.length / widget.steps.length,
             minHeight: 6,
             borderRadius: BorderRadius.circular(10),
-            backgroundColor: Colors.blue.shade100,
+            backgroundColor: Colors.white12,
+            color: kRed,
           ),
           const SizedBox(height: 14),
           Wrap(
@@ -716,9 +1464,9 @@ class _DecisionPracticeState extends State<DecisionPractice> {
               if (_results.containsKey(i)) {
                 c = _results[i]! ? Colors.green : Colors.red;
               } else if (i == _index) {
-                c = Colors.blue.shade700;
+                c = kRed;
               } else {
-                c = Colors.grey.shade400;
+                c = Colors.white24;
               }
               return GestureDetector(
                 onTap: () => setState(() {
@@ -734,68 +1482,71 @@ class _DecisionPracticeState extends State<DecisionPractice> {
             }),
           ),
           const SizedBox(height: 16),
-          Card(
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Icon(Icons.alt_route, color: Colors.blue.shade700),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      (step['prompt'] ?? '').toString(),
-                      style: const TextStyle(fontSize: 16.5, fontWeight: FontWeight.bold, height: 1.7),
-                    ),
-                  ),
-                ],
-              ),
+          Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(color: kCard, borderRadius: BorderRadius.circular(18)),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Icon(Icons.alt_route, color: kRed),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text((step['prompt'] ?? '').toString(),
+                      style: const TextStyle(color: kText, fontSize: 16.5, fontWeight: FontWeight.bold, height: 1.7)),
+                ),
+              ],
             ),
           ),
           const SizedBox(height: 10),
           ...List.generate(options.length, (i) {
             final opt = options[i];
-            Color bg = Colors.white;
-            Color border = Colors.blue.shade100;
+            Color bg = kCard;
+            Color border = Colors.white12;
             if (answered) {
-              final isCorrectOpt = opt['correct'] == true;
-              if (isCorrectOpt) {
-                bg = Colors.green.shade50;
+              if (opt['correct'] == true) {
+                bg = Colors.green.withOpacity(0.15);
                 border = Colors.green;
               } else if (i == _picked) {
-                bg = Colors.red.shade50;
-                border = Colors.red;
+                bg = Colors.red.withOpacity(0.15);
+                border = kRed;
               }
             }
             return Padding(
               padding: const EdgeInsets.symmetric(vertical: 6),
-              child: AnimatedContainer(
-                duration: const Duration(milliseconds: 250),
-                decoration: BoxDecoration(
-                  color: bg,
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: border, width: 1.5),
-                ),
-                child: ListTile(
-                  leading: CircleAvatar(
-                    backgroundColor: answered
-                        ? (opt['correct'] == true
-                            ? Colors.green
-                            : (i == _picked ? Colors.red : Colors.grey))
-                        : Colors.blue.shade100,
-                    child: Text(
-                      ['الف', 'ب', 'ج', 'د'][i % 4],
-                      style: const TextStyle(fontSize: 13, color: Colors.white),
-                    ),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(14),
+                onTap: answered
+                    ? null
+                    : () {
+                        setState(() {
+                          _picked = i;
+                          _results[_index] = opt['correct'] == true;
+                        });
+                        if (_results.length == widget.steps.length) {
+                          widget.onCompleted?.call();
+                        }
+                      },
+                child: Container(
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: bg,
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: border, width: 1.5),
                   ),
-                  title: Text(opt['text'].toString()),
-                  onTap: answered
-                      ? null
-                      : () => setState(() {
-                            _picked = i;
-                            _results[_index] = opt['correct'] == true;
-                          }),
+                  child: Row(
+                    children: [
+                      CircleAvatar(
+                        radius: 14,
+                        backgroundColor: answered
+                            ? (opt['correct'] == true ? Colors.green : (i == _picked ? kRed : Colors.white24))
+                            : kRed.withOpacity(0.2),
+                        child: Text(['الف', 'ب', 'ج', 'د'][i % 4],
+                            style: const TextStyle(fontSize: 11, color: Colors.white)),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(child: Text(opt['text'].toString(), style: const TextStyle(color: kText, fontSize: 14.5, height: 1.6))),
+                    ],
+                  ),
                 ),
               ),
             );
@@ -805,28 +1556,23 @@ class _DecisionPracticeState extends State<DecisionPractice> {
             Container(
               padding: const EdgeInsets.all(14),
               decoration: BoxDecoration(
-                color: (_results[_index] ?? false) ? Colors.green.shade50 : Colors.red.shade50,
+                color: (_results[_index] ?? false) ? Colors.green.withOpacity(0.1) : kRed.withOpacity(0.1),
                 borderRadius: BorderRadius.circular(14),
-                border: Border.all(
-                  color: (_results[_index] ?? false) ? Colors.green : Colors.red,
-                  width: 1.5,
-                ),
+                border: Border.all(color: (_results[_index] ?? false) ? Colors.green : kRed, width: 1.5),
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Row(
                     children: [
-                      Icon(
-                        (_results[_index] ?? false) ? Icons.check_circle : Icons.cancel,
-                        color: (_results[_index] ?? false) ? Colors.green : Colors.red,
-                      ),
+                      Icon((_results[_index] ?? false) ? Icons.check_circle : Icons.cancel,
+                          color: (_results[_index] ?? false) ? Colors.green : kRed),
                       const SizedBox(width: 8),
                       Text(
                         (_results[_index] ?? false) ? 'انتخاب صحیح است' : 'انتخاب نادرست است',
                         style: TextStyle(
                           fontWeight: FontWeight.bold,
-                          color: (_results[_index] ?? false) ? Colors.green.shade800 : Colors.red.shade800,
+                          color: (_results[_index] ?? false) ? Colors.green : kRed,
                         ),
                       ),
                     ],
@@ -835,10 +1581,8 @@ class _DecisionPracticeState extends State<DecisionPractice> {
                   Text(
                     (options[_picked ?? 0]['feedback'] as String?)?.isNotEmpty == true
                         ? options[_picked!]['feedback'].toString()
-                        : ((_results[_index] ?? false)
-                            ? 'پاسخ درست است.'
-                            : 'گزینه‌ی درست مشخص شده است.'),
-                    style: const TextStyle(height: 1.7),
+                        : ((_results[_index] ?? false) ? 'پاسخ درست است.' : 'گزینه درست مشخص شده است.'),
+                    style: const TextStyle(color: kText, height: 1.7),
                   ),
                 ],
               ),
@@ -846,6 +1590,8 @@ class _DecisionPracticeState extends State<DecisionPractice> {
             const SizedBox(height: 14),
             ElevatedButton.icon(
               style: ElevatedButton.styleFrom(
+                backgroundColor: kRed,
+                foregroundColor: Colors.white,
                 padding: const EdgeInsets.symmetric(vertical: 14),
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
               ),
@@ -869,9 +1615,11 @@ class _DecisionPracticeState extends State<DecisionPractice> {
   }
 }
 
+// ================== سؤالات چهارگزینه‌ای ==================
 class QuizView extends StatefulWidget {
   final List<dynamic> questions;
-  const QuizView({super.key, required this.questions});
+  final VoidCallback? onCompleted;
+  const QuizView({super.key, required this.questions, this.onCompleted});
   @override
   State<QuizView> createState() => _QuizViewState();
 }
@@ -895,7 +1643,7 @@ class _QuizViewState extends State<QuizView> {
       return const Center(
         child: Padding(
           padding: EdgeInsets.all(24),
-          child: Text('برای این مبحث سؤالی ساخته نشده است', textAlign: TextAlign.center),
+          child: Text('برای این مبحث سؤالی ساخته نشده است', textAlign: TextAlign.center, style: TextStyle(color: kMuted)),
         ),
       );
     }
@@ -914,7 +1662,8 @@ class _QuizViewState extends State<QuizView> {
             value: _results.length / widget.questions.length,
             minHeight: 6,
             borderRadius: BorderRadius.circular(10),
-            backgroundColor: Colors.blue.shade100,
+            backgroundColor: Colors.white12,
+            color: kRed,
           ),
           const SizedBox(height: 14),
           Wrap(
@@ -925,9 +1674,9 @@ class _QuizViewState extends State<QuizView> {
               if (_results.containsKey(i)) {
                 c = _results[i]! ? Colors.green : Colors.red;
               } else if (i == _index) {
-                c = Colors.blue.shade700;
+                c = kRed;
               } else {
-                c = Colors.grey.shade400;
+                c = Colors.white24;
               }
               return GestureDetector(
                 onTap: () => setState(() {
@@ -943,55 +1692,61 @@ class _QuizViewState extends State<QuizView> {
             }),
           ),
           const SizedBox(height: 18),
-          Card(
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Text(
-                (q['question'] ?? '').toString(),
-                style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold, height: 1.7),
-              ),
-            ),
+          Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(color: kCard, borderRadius: BorderRadius.circular(18)),
+            child: Text((q['question'] ?? '').toString(),
+                style: const TextStyle(color: kText, fontSize: 16.5, fontWeight: FontWeight.bold, height: 1.7)),
           ),
           const SizedBox(height: 10),
           ...List.generate(options.length, (i) {
-            Color bg = Colors.white;
-            Color border = Colors.blue.shade100;
+            Color bg = kCard;
+            Color border = Colors.white12;
             if (answered) {
               if (i == correct) {
-                bg = Colors.green.shade50;
+                bg = Colors.green.withOpacity(0.15);
                 border = Colors.green;
               } else if (i == _selected) {
-                bg = Colors.red.shade50;
-                border = Colors.red;
+                bg = Colors.red.withOpacity(0.15);
+                border = kRed;
               }
             }
             return Padding(
               padding: const EdgeInsets.symmetric(vertical: 6),
-              child: AnimatedContainer(
-                duration: const Duration(milliseconds: 250),
-                decoration: BoxDecoration(
-                  color: bg,
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: border, width: 1.5),
-                ),
-                child: ListTile(
-                  leading: CircleAvatar(
-                    backgroundColor: answered
-                        ? (i == correct ? Colors.green : (i == _selected ? Colors.red : Colors.grey))
-                        : Colors.blue.shade100,
-                    child: Text(
-                      ['الف', 'ب', 'ج', 'د'][i % 4],
-                      style: const TextStyle(fontSize: 13, color: Colors.white),
-                    ),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(14),
+                onTap: answered
+                    ? null
+                    : () {
+                        setState(() {
+                          _selected = i;
+                          _results[_index] = (i == correct);
+                        });
+                        if (_results.length == widget.questions.length) {
+                          widget.onCompleted?.call();
+                        }
+                      },
+                child: Container(
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: bg,
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: border, width: 1.5),
                   ),
-                  title: Text(options[i].toString()),
-                  onTap: answered
-                      ? null
-                      : () => setState(() {
-                            _selected = i;
-                            _results[_index] = (i == correct);
-                          }),
+                  child: Row(
+                    children: [
+                      CircleAvatar(
+                        radius: 14,
+                        backgroundColor: answered
+                            ? (i == correct ? Colors.green : (i == _selected ? kRed : Colors.white24))
+                            : kRed.withOpacity(0.2),
+                        child: Text(['الف', 'ب', 'ج', 'د'][i % 4],
+                            style: const TextStyle(fontSize: 11, color: Colors.white)),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(child: Text(options[i].toString(), style: const TextStyle(color: kText, fontSize: 14.5, height: 1.6))),
+                    ],
+                  ),
                 ),
               ),
             );
@@ -1001,35 +1756,33 @@ class _QuizViewState extends State<QuizView> {
             Container(
               padding: const EdgeInsets.all(14),
               decoration: BoxDecoration(
-                color: isCorrect ? Colors.green.shade50 : Colors.red.shade50,
+                color: isCorrect ? Colors.green.withOpacity(0.1) : kRed.withOpacity(0.1),
                 borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: isCorrect ? Colors.green : Colors.red, width: 1.5),
+                border: Border.all(color: isCorrect ? Colors.green : kRed, width: 1.5),
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Row(
                     children: [
-                      Icon(isCorrect ? Icons.check_circle : Icons.cancel,
-                          color: isCorrect ? Colors.green : Colors.red),
+                      Icon(isCorrect ? Icons.check_circle : Icons.cancel, color: isCorrect ? Colors.green : kRed),
                       const SizedBox(width: 8),
                       Text(
                         isCorrect ? 'پاسخ صحیح است' : 'پاسخ نادرست است',
-                        style: TextStyle(
-                          fontWeight: FontWeight.bold,
-                          color: isCorrect ? Colors.green.shade800 : Colors.red.shade800,
-                        ),
+                        style: TextStyle(fontWeight: FontWeight.bold, color: isCorrect ? Colors.green : kRed),
                       ),
                     ],
                   ),
                   const SizedBox(height: 8),
-                  Text((q['explanation'] ?? '').toString(), style: const TextStyle(height: 1.7)),
+                  Text((q['explanation'] ?? '').toString(), style: const TextStyle(color: kText, height: 1.7)),
                 ],
               ),
             ),
             const SizedBox(height: 14),
             ElevatedButton.icon(
               style: ElevatedButton.styleFrom(
+                backgroundColor: kRed,
+                foregroundColor: Colors.white,
                 padding: const EdgeInsets.symmetric(vertical: 14),
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
               ),
