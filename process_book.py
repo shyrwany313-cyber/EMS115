@@ -7,10 +7,54 @@ print("Opening PDF...", flush=True)
 doc = pymupdf.open("book.pdf")
 print("Pages:", len(doc), flush=True)
 
+os.makedirs("assets/images", exist_ok=True)
+
 def ocr_page(idx, zoom=1.8):
     pix = doc[idx].get_pixmap(matrix=pymupdf.Matrix(zoom, zoom), alpha=False)
     img = Image.frombytes("RGB", [pix.width, pix.height], pix.samples)
     return pytesseract.image_to_string(img, lang="fas")
+
+def extract_images(page_idxs, prefix):
+    """استخراج تصاویر داخلی PDF و ذخیره در assets/images"""
+    candidates = []
+    for idx in page_idxs:
+        if idx >= len(doc):
+            continue
+        page = doc[idx]
+        for img_info in page.get_images(full=True):
+            xref = img_info[0]
+            try:
+                base = doc.extract_image(xref)
+                w, h = base["width"], base["height"]
+                if w < 60 or h < 60:
+                    continue
+                if w * h > 12_000_000:  # جلوگیری از تصاویر خیلی بزرگ
+                    continue
+                candidates.append((w * h, xref, base))
+            except Exception:
+                pass
+    # حذف تکراری‌ها بر اساس xref و بزرگ‌ترین تصاویر
+    seen = set()
+    candidates.sort(reverse=True, key=lambda x: x[0])
+    saved = []
+    for _, xref, base in candidates:
+        if xref in seen:
+            continue
+        seen.add(xref)
+        ext = base.get("ext", "png").lower()
+        if ext not in ("png", "jpeg", "jpg"):
+            ext = "png"
+        fname = f"assets/images/{prefix}_{xref}.{ext}"
+        try:
+            if not os.path.exists(fname):
+                with open(fname, "wb") as f:
+                    f.write(base["image"])
+            saved.append(fname)
+        except Exception:
+            pass
+        if len(saved) >= 3:
+            break
+    return saved
 
 def ask_ai(prompt):
     token = os.environ.get("GITHUB_TOKEN")
@@ -24,14 +68,14 @@ def ask_ai(prompt):
         payload = {
             "model": model,
             "messages": [
-                {"role": "system", "content": "تو یک دستیار دقیق فارسی هستی. فقط JSON خالص و معتبر برگردان، بدون ``` و بدون متن اضافه."},
+                {"role": "system", "content": "تو یک دستیار پزشکی و آموزشی دقیق فارسی هستی. فقط JSON خالص و معتبر برگردان، بدون ``` و بدون متن اضافه."},
                 {"role": "user", "content": prompt}
             ],
             "temperature": 0.2
         }
         for attempt in range(3):
             try:
-                r = requests.post(url, headers=headers, json=payload, timeout=45)
+                r = requests.post(url, headers=headers, json=payload, timeout=50)
                 print(f"AI[{model}] HTTP: {r.status_code}", flush=True)
                 if r.status_code == 200:
                     data = r.json()
@@ -63,7 +107,7 @@ def parse_json(text):
 
 print("Extracting TOC...", flush=True)
 toc_texts = []
-for idx in [7, 8]:  # صفحات 8 و 9 فایل PDF
+for idx in [7, 8]:
     if idx < len(doc):
         toc_texts.append(ocr_page(idx))
 
@@ -76,7 +120,6 @@ toc_prompt = (
 )
 toc = parse_json(ask_ai(toc_prompt))
 
-# لیست پشتیبان واقعی اگر AI در استخراج فهرست خطا داد
 if not toc or not isinstance(toc, list) or len(toc) < 5:
     print("TOC AI fallback used", flush=True)
     toc = [
@@ -120,38 +163,47 @@ print("TOC items:", len(toc), flush=True)
 with open("toc.json", "w", encoding="utf-8") as f:
     json.dump(toc, f, ensure_ascii=False, indent=2)
 
-os.makedirs("assets", exist_ok=True)
 sessions = []
-done = set()
 
 for i, item in enumerate(toc):
     title = str(item["title"]).strip()
     start_printed = int(item["page"])
-    end_printed = int(toc[i+1]["page"]) - 1 if i + 1 < len(toc) else 107
+    end_printed = int(toc[i + 1]["page"]) - 1 if i + 1 < len(toc) else 107
     start_idx = max(0, start_printed + 1)
     end_idx = max(start_idx, end_printed + 1)
     pages = list(range(start_idx, min(end_idx + 1, start_idx + 3, len(doc))))
-    print(f"[{i+1}/{len(toc)}] {title} (pages {start_printed}-{end_printed})", flush=True)
+    print(f"[{i + 1}/{len(toc)}] {title} (pages {start_printed}-{end_printed})", flush=True)
 
     page_texts = [ocr_page(p) for p in pages]
-    combined = "\n\n".join(page_texts)[:4500]
+    combined = "\n\n".join(page_texts)[:4800]
 
-    prompt = f"""این متن مربوط به مبحث «{title}» از کتاب «درمان‌های گام‌به‌گام در اورژانس پیش‌بیمارستانی» است.
-فقط JSON خالص با این ساختار برگردان:
+    imgs = extract_images(pages, prefix=f"s{i+1}")
+    print("  extracted images:", len(imgs), flush=True)
+
+    prompt = f"""این متن و تصاویر مربوط به مبحث «{title}» از کتاب «درمان‌های گام‌به‌گام در اورژانس پیش‌بیمارستانی» است.
+فقط JSON خالص با این ساختار برگردان (بدون ``` و متن اضافه):
 {{
   "title": "{title}",
-  "text": "متن کامل، تمیز و پاراگراف‌بندی‌شده فارسی مبحث",
+  "summary": "یک جمله خلاصه فارسی از این پروتکل/مبحث",
+  "bg_image": "{imgs[0] if imgs else ''}",
+  "blocks": [
+    {{"type": "text", "title": "توضیح کلی", "content": "متن تمیز و پاراگراف‌بندی‌شده فارسی"}},
+    {{"type": "steps", "title": "گام‌های اجرایی", "items": ["گام ۱...", "گام ۲...", "گام ۳..."]}},
+    {{"type": "table", "title": "جدول دوز / معیارها", "headers": ["ستون ۱", "ستون ۲"], "rows": [["مقدار ۱", "مقدار ۲"]]}},
+    {{"type": "alert", "level": "warning", "title": "هشدار مهم", "content": "نکته حیاتی"}},
+    {{"type": "image", "path": "{imgs[0] if imgs else ''}", "caption": "تصویر مرتبط از کتاب"}}
+  ],
   "flowchart": {{
     "nodes": [
-      {{"id":"root","label":"{title}","level":0}},
-      {{"id":"n0","label":"گام یا مفهوم کلیدی ۱","level":1}},
-      {{"id":"n1","label":"گام یا مفهوم کلیدی ۲","level":1}},
-      {{"id":"n2","label":"گام یا مفهوم کلیدی ۳","level":1}}
+      {{"id":"root","label":"{title}","level":0,"detail":"شروع"}},
+      {{"id":"n0","label":"ارزیابی اولیه","level":1,"detail":"علائم حیاتی"}},
+      {{"id":"n1","label":"اقدام درمانی اصلی","level":1,"detail":"طبق پروتکل"}},
+      {{"id":"n2","label":"پیگیری و انتقال","level":2,"detail":"ثبت و تحویل"}}
     ],
     "edges": [
       {{"from":"root","to":"n0"}},
       {{"from":"root","to":"n1"}},
-      {{"from":"root","to":"n2"}}
+      {{"from":"n1","to":"n2"}}
     ]
   }},
   "questions": [
@@ -159,45 +211,58 @@ for i, item in enumerate(toc):
       "question":"سؤال چهارگزینه‌ای فارسی از همین مبحث",
       "options":["گزینه ۱","گزینه ۲","گزینه ۳","گزینه ۴"],
       "correct":0,
-      "explanation":"توضیح کوتاه فارسی چرا این گزینه درست است"
+      "explanation":"توضیح کوتاه فارسی"
     }}
-  ]
+  ],
+  "text": "متن کامل پشتیبان"
 }}
-حتماً حداقل ۴ سؤال چهارگزینه‌ای بساز که کل مبحث را پوشش دهد. correct عددی بین ۰ تا ۳ باشد.
+دستورالعمل مهم:
+- حداقل یک جدول واقعی (دوز دارو، علائم حیاتی، معیارهای تصمیم‌گیری یا مقایسه) از متن استخراج کن.
+- حداقل ۳ تا ۶ گام در steps بگذار.
+- حداقل ۴ سؤال چهارگزینه‌ای بساز که کل مبحث را پوشش دهد.
+- اگر تصویری در لیست زیر هست، در blocks از نوع image استفاده کن (path باید دقیقاً یکی از مسیرهای زیر باشد): {json.dumps(imgs, ensure_ascii=False)}
+- bg_image را یکی از تصاویر بالا یا خالی بگذار.
+
 متن کتاب:
 {combined}"""
 
     raw = ask_ai(prompt)
     data = parse_json(raw)
-    if not data or not isinstance(data, dict):
+
+    if not data or not isinstance(data, dict) or not data.get("blocks"):
+        # پشتیبان: ساخت بلوک‌ها از متن OCR و تصاویر
+        paras = [p.strip() for p in combined.split("\n") if len(p.strip()) > 40]
+        blocks = []
+        for p in paras[:6]:
+            blocks.append({"type": "text", "title": "", "content": p})
+        for img in imgs:
+            blocks.append({"type": "image", "path": img, "caption": "تصویر از کتاب"})
         data = {
             "title": title,
-            "text": combined,
+            "summary": title,
+            "bg_image": imgs[0] if imgs else "",
+            "blocks": blocks,
             "flowchart": {
                 "nodes": [
-                    {"id": "root", "label": title, "level": 0},
-                    {"id": "n0", "label": "ارزیابی اولیه", "level": 1},
-                    {"id": "n1", "label": "اقدامات درمانی", "level": 1},
-                    {"id": "n2", "label": "انتقال و پیگیری", "level": 1}
+                    {"id": "root", "label": title, "level": 0, "detail": ""},
+                    {"id": "n0", "label": "ارزیابی اولیه", "level": 1, "detail": ""},
+                    {"id": "n1", "label": "اقدامات درمانی", "level": 1, "detail": ""},
+                    {"id": "n2", "label": "انتقال و پیگیری", "level": 2, "detail": ""}
                 ],
                 "edges": [
                     {"from": "root", "to": "n0"},
                     {"from": "root", "to": "n1"},
-                    {"from": "root", "to": "n2"}
+                    {"from": "n1", "to": "n2"}
                 ]
             },
-            "questions": []
+            "questions": [],
+            "text": combined,
         }
+
     data["title"] = title
-    if not data.get("flowchart") or not data["flowchart"].get("nodes"):
-        data["flowchart"] = {
-            "nodes": [{"id": "root", "label": title, "level": 0}],
-            "edges": []
-        }
-    if "questions" not in data or not isinstance(data["questions"], list):
-        data["questions"] = []
+    if not data.get("text"):
+        data["text"] = combined
     sessions.append(data)
-    done.add(title)
     with open("assets/book_data.json", "w", encoding="utf-8") as f:
         json.dump({"sessions": sessions}, f, ensure_ascii=False, indent=2)
     time.sleep(3)
