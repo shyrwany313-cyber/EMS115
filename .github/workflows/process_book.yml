@@ -38,7 +38,7 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add assets/book_data.json toc.json || true
+          git add assets/book_data.json assets/images toc.json || true
           git commit -m "Generate real book_data.json" || true
           git pull --rebase || true
           git push || true
