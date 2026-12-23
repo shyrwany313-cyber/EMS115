@@ -74,55 +74,86 @@ def extract_json(text):
         except Exception:
             return None
 
-def ask_ai(prompt):
-    token = os.environ.get("GITHUB_TOKEN")
+def call_github_models(prompt, token):
     url = "https://models.github.ai/inference/chat/completions"
     headers = {
         "Authorization": f"Bearer {token}",
         "Content-Type": "application/json",
+        "Accept": "application/json",
     }
     models = ["openai/gpt-4o-mini", "openai/gpt-4o"]
-
     for model in models:
-        for use_json_mode in [True, False]:
-            payload = {
-                "model": model,
-                "messages": [
-                    {
-                        "role": "system",
-                        "content": "تو یک دستیار دقیق فارسی هستی. فقط JSON معتبر برگردان، بدون ``` و بدون هیچ متن اضافه."
-                    },
-                    {"role": "user", "content": prompt}
-                ],
-                "temperature": 0.2,
-            }
-            if use_json_mode:
-                payload["response_format"] = {"type": "json_object"}
-
-            for attempt in range(2):
-                try:
-                    r = requests.post(url, headers=headers, json=payload, timeout=50)
-                    print(f"AI[{model}] json_mode={use_json_mode} HTTP: {r.status_code}", flush=True)
-
-                    if r.status_code == 400 and use_json_mode:
-                        break
-
-                    if r.status_code == 200:
-                        data = r.json()
-                        content = data.get("choices", [{}])[0].get("message", {}).get("content")
-                        if content and content.strip():
-                            return content
-                        print("AI returned empty content", flush=True)
-                    elif r.status_code == 429:
-                        print("Rate limit, waiting...", flush=True)
-                        time.sleep(10)
-                    else:
-                        print("AI body:", r.text[:200], flush=True)
-                        time.sleep(4)
-                except Exception as e:
-                    print("AI exception:", e, flush=True)
+        payload = {
+            "model": model,
+            "messages": [
+                {"role": "system", "content": "تو یک دستیار پزشکی و آموزشی دقیق فارسی هستی. فقط JSON خالص و معتبر برگردان، بدون ``` و بدون متن اضافه."},
+                {"role": "user", "content": prompt}
+            ],
+            "temperature": 0.2,
+            "stream": False,
+            "max_tokens": 4096,
+        }
+        for attempt in range(2):
+            try:
+                r = requests.post(url, headers=headers, json=payload, timeout=45)
+                print(f"AI[GH:{model}] HTTP: {r.status_code}", flush=True)
+                if r.status_code == 200:
+                    data = r.json()
+                    content = data.get("choices", [{}])[0].get("message", {}).get("content")
+                    if content and content.strip():
+                        return content
+                    print("GH returned empty content", flush=True)
+                elif r.status_code == 429:
+                    print("GH rate limit, waiting...", flush=True)
+                    time.sleep(10)
+                else:
+                    print("GH body:", r.text[:200], flush=True)
                     time.sleep(4)
+            except Exception as e:
+                print("GH exception:", e, flush=True)
+                time.sleep(4)
     return None
+
+def call_keylessai(prompt):
+    url = "https://keylessai.thryx.workers.dev/v1/chat/completions"
+    headers = {"Content-Type": "application/json"}
+    payload = {
+        "model": "gpt-4o-mini",
+        "messages": [
+            {"role": "system", "content": "تو یک دستیار پزشکی و آموزشی دقیق فارسی هستی. فقط JSON خالص و معتبر برگردان، بدون ``` و بدون متن اضافه."},
+            {"role": "user", "content": prompt}
+        ],
+        "temperature": 0.2,
+        "stream": False,
+        "max_tokens": 4096,
+    }
+    for attempt in range(3):
+        try:
+            r = requests.post(url, headers=headers, json=payload, timeout=60)
+            print(f"AI[KeylessAI] HTTP: {r.status_code}", flush=True)
+            if r.status_code == 200:
+                data = r.json()
+                content = data.get("choices", [{}])[0].get("message", {}).get("content")
+                if content and content.strip():
+                    return content
+                print("KeylessAI empty content", flush=True)
+            else:
+                print("KeylessAI body:", r.text[:200], flush=True)
+                time.sleep(5)
+        except Exception as e:
+            print("KeylessAI exception:", e, flush=True)
+            time.sleep(5)
+    return None
+
+def ask_ai(prompt):
+    token = os.environ.get("GITHUB_TOKEN")
+    # ۱. امتحان GitHub Models
+    content = call_github_models(prompt, token)
+    if content:
+        return content
+    # ۲. اگر GitHub Models جواب نداد، برو سراغ KeylessAI
+    print("Switching to KeylessAI...", flush=True)
+    return call_keylessai(prompt)
 
 print("Extracting TOC...", flush=True)
 toc_texts = []
@@ -131,7 +162,7 @@ for idx in [7, 8]:
         toc_texts.append(ocr_page(idx))
 
 toc_prompt = (
-    "این متن استخراج‌شده از صفحات فهرست مطالب کتاب است.\n"
+    "این متن استخراج‌شده از صفحات فهرست مطالب کتاب «درمان‌های گام‌به‌گام در اورژانس پیش‌بیمارستانی» است.\n"
     "تمام سرفصل‌ها و پروتکل‌ها را با شماره صفحه چاپی استخراج کن و فقط JSON معتبر به شکل زیر برگردان:\n"
     '[{"title":"عنوان دقیق","page":9}, ...]\n'
     "بدون هیچ متن اضافه.\n\n"
