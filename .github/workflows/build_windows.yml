@@ -8,6 +8,7 @@ on:
 jobs:
   build-windows:
     runs-on: windows-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
 
@@ -16,15 +17,21 @@ jobs:
           channel: 'stable'
           cache: true
 
-      - name: Download Persian Font
+      - name: Prepare assets and download Persian Font
         shell: bash
         run: |
-          mkdir -p assets/fonts
+          mkdir -p assets/fonts assets/images
           curl -sL -o assets/fonts/Vazirmatn-Regular.ttf https://raw.githubusercontent.com/rastikerdar/vazirmatn/master/fonts/ttf/Vazirmatn-Regular.ttf
           curl -sL -o assets/fonts/Vazirmatn-Bold.ttf https://raw.githubusercontent.com/rastikerdar/vazirmatn/master/fonts/ttf/Vazirmatn-Bold.ttf
 
       - name: Generate Windows files
-        run: flutter create --platforms=windows --org com.example --project-name book_app .
+        shell: bash
+        run: |
+          cp lib/main.dart /tmp/main.dart.bak
+          cp pubspec.yaml /tmp/pubspec.yaml.bak
+          flutter create --platforms=windows --org com.example --project-name book_app .
+          cp /tmp/main.dart.bak lib/main.dart
+          cp /tmp/pubspec.yaml.bak pubspec.yaml
 
       - name: Get dependencies
         run: flutter pub get
