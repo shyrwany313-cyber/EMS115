@@ -33,36 +33,26 @@ jobs:
 
       - name: Configure Gradle mirrors safely
         run: |
-          rm -f ~/.gradle/init.gradle || true
+          mkdir -p ~/.gradle
+          cat << 'EOF' > ~/.gradle/init.gradle
+          beforeSettings { settings ->
+              settings.pluginManagement.repositories {
+                  maven { url 'https://maven.aliyun.com/repository/google' }
+                  maven { url 'https://maven.aliyun.com/repository/public' }
+                  maven { url 'https://maven.aliyun.com/repository/gradle-plugin' }
+                  google()
+                  mavenCentral()
+              }
+              settings.dependencyResolutionManagement.repositories {
+                  maven { url 'https://maven.aliyun.com/repository/google' }
+                  maven { url 'https://maven.aliyun.com/repository/public' }
+                  google()
+                  mavenCentral()
+              }
+          }
+          EOF
           if [ -f android/gradle/wrapper/gradle-wrapper.properties ]; then
-            sed -i 's|https\\://services.gradle.org/distributions/|https\\://mirrors.cloud.tencent.com/gradle/|g' android/gradle/wrapper/gradle-wrapper.properties
-          fi
-          SETTINGS=""
-          if [ -f android/settings.gradle.kts ]; then SETTINGS="android/settings.gradle.kts"; fi
-          if [ -f android/settings.gradle ]; then SETTINGS="android/settings.gradle"; fi
-          if [ -n "$SETTINGS" ]; then
-            python - "$SETTINGS" <<'PY'
-import sys, re
-p = sys.argv[1]
-s = open(p, encoding="utf-8").read()
-if p.endswith(".kts"):
-    mir = """        maven { url = uri("https://maven.aliyun.com/repository/google") }
-        maven { url = uri("https://maven.aliyun.com/repository/public") }
-        maven { url = uri("https://maven.aliyun.com/repository/gradle-plugin") }
-"""
-else:
-    mir = """        maven { url 'https://maven.aliyun.com/repository/google' }
-        maven { url 'https://maven.aliyun.com/repository/public' }
-        maven { url 'https://maven.aliyun.com/repository/gradle-plugin' }
-"""
-def repl(m):
-    block = m.group(0)
-    if 'maven.aliyun.com' in block:
-        return block
-    return block + "\n" + mir
-s = re.sub(r'repositories\s*\{', repl, s)
-open(p, "w", encoding="utf-8").write(s)
-PY
+            sed -i 's|https://services.gradle.org/distributions/|https://mirrors.cloud.tencent.com/gradle/|g' android/gradle/wrapper/gradle-wrapper.properties
           fi
 
       - name: Get dependencies
