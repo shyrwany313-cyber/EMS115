@@ -14,7 +14,14 @@ def ocr_page(idx, zoom=1.6):
     img = Image.frombytes("RGB", [pix.width, pix.height], pix.samples)
     return pytesseract.image_to_string(img, lang="fas")
 
-def extract_images(page_idxs, prefix):
+def save_page_jpeg(idx, path, zoom=1.8):
+    if idx >= len(doc):
+        return False
+    pix = doc[idx].get_pixmap(matrix=pymupdf.Matrix(zoom, zoom), alpha=False)
+    pix.save(path)
+    return True
+
+def extract_images(page_idxs, prefix, limit=3):
     candidates = []
     for idx in page_idxs:
         if idx >= len(doc):
@@ -45,12 +52,22 @@ def extract_images(page_idxs, prefix):
             if not os.path.exists(fname):
                 with open(fname, "wb") as f:
                     f.write(base["image"])
-            saved.append(fname)
+            if fname not in saved:
+                saved.append(fname)
         except Exception:
             pass
-        if len(saved) >= 3:
+        if len(saved) >= limit:
             break
     return saved
+
+# استخراج تصاویر جلد و صفحات اول برای تم امبولانسی
+cover_images = []
+if save_page_jpeg(0, "assets/images/cover.jpg"):
+    cover_images.append("assets/images/cover.jpg")
+if save_page_jpeg(3, "assets/images/cover_logo.jpg"):
+    cover_images.append("assets/images/cover_logo.jpg")
+cover_images += extract_images([0, 1, 2, 3, 4], prefix="cover", limit=6)
+print("cover images:", len(cover_images), flush=True)
 
 def extract_ai_content(r):
     text = (r.text or "").strip()
@@ -89,7 +106,7 @@ def extract_ai_content(r):
         return None
 
 def post_chat(url, headers, payload):
-    r = requests.post(url, headers=headers, json=payload, timeout=60)
+    r = requests.post(url, headers=headers, json=payload, timeout=55)
     host = url.split("//")[1].split("/")[0]
     print(f"AI[{host}] HTTP: {r.status_code}", flush=True)
     if r.status_code != 200:
@@ -104,10 +121,8 @@ def ask_ai(prompt):
         {"role": "user", "content": prompt}
     ]
     providers = [
-        ("hackclub", "https://ai.hackclub.com/chat/completions",
-         {"Content-Type": "application/json"}, "qwen/qwen3-32b"),
-        ("pollinations", "https://text.pollinations.ai/openai",
-         {"Content-Type": "application/json"}, "openai"),
+        ("hackclub", "https://ai.hackclub.com/chat/completions", {"Content-Type": "application/json"}, "qwen/qwen3-32b"),
+        ("pollinations", "https://text.pollinations.ai/openai", {"Content-Type": "application/json"}, "openai"),
         ("github", "https://models.github.ai/inference/chat/completions",
          {"Content-Type": "application/json", "Authorization": f"Bearer {token}"}, "openai/gpt-4o-mini"),
     ]
@@ -117,7 +132,7 @@ def ask_ai(prompt):
             "messages": messages,
             "temperature": 0.2,
             "stream": False,
-            "max_tokens": 3500,
+            "max_tokens": 3200,
         }
         for attempt in range(2):
             try:
@@ -307,7 +322,7 @@ def build_fallback(title, combined, imgs):
     return {
         "title": title,
         "summary": title,
-        "bg_image": imgs[0] if imgs else "",
+        "bg_image": imgs[0] if imgs else (cover_images[0] if cover_images else ""),
         "blocks": blocks,
         "flowchart": {"nodes": flow_nodes, "edges": flow_edges},
         "decision_practice": build_fallback_practice(title),
@@ -330,7 +345,7 @@ for i, item in enumerate(toc):
     combined_full = "\n\n".join(page_texts).strip()
     combined_ai = combined_full[:3000]
 
-    imgs = extract_images(pages, prefix=f"s{i+1}")
+    imgs = extract_images(pages, prefix=f"s{i+1}", limit=3)
     print("  extracted images:", len(imgs), flush=True)
 
     prompt = f"""متن مبحث «{title}» از کتاب «درمان‌های گام‌به‌گام در اورژانس پیش‌بیمارستانی»:
@@ -340,9 +355,9 @@ for i, item in enumerate(toc):
 {{
   "title": "{title}",
   "summary": "یک جمله خلاصه فارسی",
-  "bg_image": "{imgs[0] if imgs else ''}",
+  "bg_image": "{imgs[0] if imgs else (cover_images[0] if cover_images else '')}",
   "blocks": [
-    {{"type": "text", "title": "توضیح کلی", "content": "خلاصه و توضیح تمیز (حداکثر ۸۰۰ کاراکتر)"}},
+    {{"type": "text", "title": "توضیح کلی", "content": "خلاصه و توضیح تمیز"}},
     {{"type": "steps", "title": "گام‌های اجرایی", "items": ["گام ۱", "گام ۲", "گام ۳"]}},
     {{"type": "table", "title": "جدول دوز / معیارها", "headers": ["ستون ۱", "ستون ۲"], "rows": [["مقدار ۱", "مقدار ۲"]]}},
     {{"type": "alert", "level": "warning", "title": "هشدار", "content": "نکته مهم"}}
@@ -362,7 +377,7 @@ for i, item in enumerate(toc):
   }},
   "decision_practice": [
     {{
-      "prompt": "سناریوی تصمیم‌گیری مرحله ۱ (مثلاً اگر فشار خون بیمار بالا بود چه می‌کنید؟)",
+      "prompt": "سناریوی تصمیم‌گیری مرحله ۱",
       "options": [
         {{"text": "گزینه درست", "correct": true, "feedback": "چرا درست است"}},
         {{"text": "گزینه نادرست", "correct": false, "feedback": "چرا نادرست است"}}
@@ -379,7 +394,7 @@ for i, item in enumerate(toc):
   ]
 }}
 دستورالعمل مهم:
-- decision_practice باید حداقل ۳ مرحله باشد؛ هر مرحله دقیقاً ۲ گزینه دارد و هر گزینه فیلدهای text/correct/feedback دارد. سؤال‌ها به شکل تصمیم‌گیری بالینی باشند (مثلاً «اگر ... بود، کدام اقدام؟»).
+- decision_practice حداقل ۳ مرحله با دقیقاً ۲ گزینه باشد.
 - questions حداقل ۴ سؤال چهارگزینه‌ای باشد.
 - اگر تصویری موجود است: {json.dumps(imgs, ensure_ascii=False)}"""
 
@@ -399,12 +414,12 @@ for i, item in enumerate(toc):
             data["decision_practice"] = build_fallback_practice(title)
         if not data.get("questions") or not isinstance(data["questions"], list):
             data["questions"] = build_fallback_questions(title, combined_full)
-        if not data.get("bg_image") and imgs:
-            data["bg_image"] = imgs[0]
+        if not data.get("bg_image"):
+            data["bg_image"] = imgs[0] if imgs else (cover_images[0] if cover_images else "")
 
     sessions.append(data)
     with open("assets/book_data.json", "w", encoding="utf-8") as f:
-        json.dump({"sessions": sessions}, f, ensure_ascii=False, indent=2)
+        json.dump({"sessions": sessions, "cover_images": cover_images}, f, ensure_ascii=False, indent=2)
     time.sleep(2)
 
 print("ALL DONE. Total sessions:", len(sessions), flush=True)
